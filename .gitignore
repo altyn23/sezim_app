@@ -44,3 +44,7 @@ backend/.env
 backend/.npmrc
 backend/.DS_Store
 .DS_Store
+.idea/
+.vscode/
+.metadata
+sezim_app.iml
