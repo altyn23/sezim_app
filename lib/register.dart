@@ -2,13 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-
-//  iOS Simulator: http://localhost:5000
-/// Android Emulator: http://10.0.2.2:5000
-const String _apiBase = String.fromEnvironment(
-  'API_BASE',
-  defaultValue: 'http://localhost:5000',
-);
+import 'config.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -48,7 +42,7 @@ class _RegisterPageState extends State<RegisterPage> {
     });
 
     try {
-      final uri = Uri.parse('$_apiBase/api/auth/register');
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/auth/register');
       final res = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
@@ -63,16 +57,13 @@ class _RegisterPageState extends State<RegisterPage> {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final token = data['token'] as String?;
         if (token == null || token.isEmpty) {
-          throw Exception('Пустой токен');
+          throw Exception('Токен бос');
         }
-
-        // сохраним токен и перейдём на /home
         await _storage.write(key: 'auth_token', value: token);
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/home');
       } else {
-        // покажем сообщение сервера, если есть
-        String msg = 'Ошибка регистрации';
+        String msg = 'Тіркелу қатесі';
         try {
           final m = jsonDecode(res.body);
           if (m is Map && m['message'] is String) msg = m['message'];
@@ -103,84 +94,78 @@ class _RegisterPageState extends State<RegisterPage> {
                     const Icon(Icons.person_add, size: 72, color: Colors.pink),
                     const SizedBox(height: 12),
                     const Text(
-                      'Регистрация',
-                      style:
-                          TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+                      'Тіркелу',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Имя
                     TextFormField(
                       controller: _name,
                       decoration: const InputDecoration(
-                        labelText: 'Имя',
+                        labelText: 'Аты-жөні',
                         prefixIcon: Icon(Icons.person),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Введите имя'
+                          ? 'Аты-жөніңізді енгізіңіз'
                           : null,
                     ),
                     const SizedBox(height: 16),
-
-                    // Email
                     TextFormField(
                       controller: _email,
                       decoration: const InputDecoration(
-                        labelText: 'Email',
+                        labelText: 'Электронды пошта',
                         prefixIcon: Icon(Icons.email),
                         border: OutlineInputBorder(),
                       ),
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         final value = v?.trim() ?? '';
-                        if (value.isEmpty) return 'Введите email';
-                        if (!value.contains('@')) return 'Неверный email';
+                        if (value.isEmpty) return 'Электронды поштаны енгізіңіз';
+                        if (!value.contains('@')) return 'Электронды пошта қате';
                         return null;
                       },
                     ),
                     const SizedBox(height: 16),
-
-                    // Пароль
                     TextFormField(
                       controller: _password,
                       obscureText: true,
                       decoration: const InputDecoration(
-                        labelText: 'Пароль',
+                        labelText: 'Құпиясөз',
                         prefixIcon: Icon(Icons.lock),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
                         final value = v ?? '';
-                        if (value.length < 6) return 'Минимум 6 символов';
+                        if (value.length < 6) return 'Кемінде 6 таңба болуы керек';
                         return null;
                       },
                     ),
                     const SizedBox(height: 16),
-
-                    // Подтверждение пароля
                     TextFormField(
                       controller: _confirm,
                       obscureText: true,
                       decoration: const InputDecoration(
-                        labelText: 'Повторите пароль',
+                        labelText: 'Құпиясөзді қайталаңыз',
                         prefixIcon: Icon(Icons.lock_outline),
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
-                        if (v != _password.text) return 'Пароли не совпадают';
+                        if (v != _password.text) return 'Құпиясөздер сәйкес емес';
                         return null;
                       },
                     ),
-
                     const SizedBox(height: 18),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(_error!,
-                            style: const TextStyle(color: Colors.red)),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
                       ),
-
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
@@ -189,18 +174,17 @@ class _RegisterPageState extends State<RegisterPage> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2))
-                            : const Text('Зарегистрироваться'),
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Тіркелу'),
                       ),
                     ),
                     const SizedBox(height: 6),
                     TextButton(
                       onPressed: _loading
                           ? null
-                          : () =>
-                              Navigator.pushReplacementNamed(context, '/login'),
-                      child: const Text('Уже есть аккаунт? Войти'),
+                          : () => Navigator.pushReplacementNamed(context, '/login'),
+                      child: const Text('Аккаунтыңыз бар ма? Кіру'),
                     ),
                   ],
                 ),

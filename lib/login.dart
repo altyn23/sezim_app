@@ -1,14 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:local_auth/local_auth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// iOS Simulator: http://localhost:5000
-/// Android Emulator: http://10.0.2.2:5000
-const String _apiBase = String.fromEnvironment(
-  'API_BASE',
-  defaultValue: 'http://localhost:5000',
-);
+import 'config.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -18,20 +14,128 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
-
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _storage = const FlutterSecureStorage();
+
+  final LocalAuthentication _localAuth = LocalAuthentication();
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   bool _loading = false;
   bool _obscure = true;
   String? _error;
+
+  BiometricType? _availableBiometricType;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBiometrics();
+  }
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  IconData _getBiometricIcon(BiometricType type) {
+    switch (type) {
+      case BiometricType.face:
+        return Icons.face;
+      case BiometricType.fingerprint:
+      case BiometricType.strong:
+      case BiometricType.weak:
+        return Icons.fingerprint;
+      case BiometricType.iris:
+        return Icons.visibility;
+    }
+  }
+
+  String _getBiometricLabel(BiometricType type) {
+    switch (type) {
+      case BiometricType.face:
+        return 'Face ID арқылы кіру';
+      case BiometricType.fingerprint:
+      case BiometricType.strong:
+      case BiometricType.weak:
+        return 'Touch ID арқылы кіру';
+      default:
+        return 'Биометриямен кіру';
+    }
+  }
+
+  Future<void> _checkBiometrics() async {
+    // ✅ теперь токен лежит в secure storage
+    final token = await _storage.read(key: 'auth_token');
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final canAuth = await _localAuth.canCheckBiometrics;
+      if (!canAuth) return;
+
+      final types = await _localAuth.getAvailableBiometrics();
+
+      if (!mounted) return;
+
+      if (types.contains(BiometricType.face)) {
+        setState(() => _availableBiometricType = BiometricType.face);
+      } else if (types.contains(BiometricType.fingerprint)) {
+        setState(() => _availableBiometricType = BiometricType.fingerprint);
+      } else {
+        setState(() => _availableBiometricType = null);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _availableBiometricType = null);
+    }
+  }
+
+  Future<void> _goByRole() async {
+    final role = (await _storage.read(key: 'role')) ?? 'client';
+
+    if (!mounted) return;
+
+    if (role == 'psychologist') {
+      Navigator.pushReplacementNamed(context, '/psy_home');
+    } else {
+      Navigator.pushReplacementNamed(context, '/home');
+    }
+  }
+
+  Future<void> _authBiometrics() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final token = await _storage.read(key: 'auth_token');
+      if (token == null || token.isEmpty) {
+        setState(() => _error = 'Токен жоқ. Парольмен кіріңіз.');
+        return;
+      }
+
+      final ok = await _localAuth.authenticate(
+        localizedReason: _availableBiometricType != null
+            ? '${_getBiometricLabel(_availableBiometricType!)} растаңыз'
+            : 'Биометриямен растаңыз',
+        options: const AuthenticationOptions(
+          stickyAuth: true,
+          useErrorDialogs: true,
+        ),
+      );
+
+      if (ok) {
+        await _goByRole();
+      } else {
+        setState(() => _error = 'Биометрия сәтсіз немесе тоқтатылды.');
+      }
+    } catch (e) {
+      setState(() => _error = 'Биометрия қатесі: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _login() async {
@@ -43,7 +147,7 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      final uri = Uri.parse('$_apiBase/api/auth/login');
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/auth/login');
       final res = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
@@ -59,12 +163,18 @@ class _LoginPageState extends State<LoginPage> {
         if (token == null || token.isEmpty) {
           throw Exception('Пустой токен от сервера');
         }
-        await _storage.write(key: 'auth_token', value: token);
 
-        if (!mounted) return;
-        Navigator.pushReplacementNamed(context, '/home');
+        final user = (data['user'] as Map?)?.cast<String, dynamic>();
+        final role = (user?['role'] as String?) ?? 'client';
+
+        // ✅ сохраняем ТУДА, ГДЕ ВСЕ ОСТАЛЬНОЕ ЧИТАЕТ
+        await _storage.write(key: 'auth_token', value: token);
+        await _storage.write(key: 'role', value: role);
+
+        await _checkBiometrics();
+        await _goByRole();
       } else {
-        String msg = 'Ошибка входа';
+        String msg = 'Кіру қатесі';
         try {
           final m = jsonDecode(res.body);
           if (m is Map && m['message'] is String) msg = m['message'];
@@ -80,6 +190,8 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final availableType = _availableBiometricType;
+
     return Scaffold(
       backgroundColor: Colors.pink.shade50,
       body: SafeArea(
@@ -94,12 +206,10 @@ class _LoginPageState extends State<LoginPage> {
                   children: [
                     const Icon(Icons.lock, size: 72, color: Colors.pink),
                     const SizedBox(height: 12),
-                    const Text('Вход',
-                        style: TextStyle(
-                            fontSize: 28, fontWeight: FontWeight.w800)),
+                    const Text('Кіру',
+                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 20),
 
-                    // Email
                     TextFormField(
                       controller: _email,
                       decoration: const InputDecoration(
@@ -110,31 +220,28 @@ class _LoginPageState extends State<LoginPage> {
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         final value = v?.trim() ?? '';
-                        if (value.isEmpty) return 'Введите email';
-                        if (!value.contains('@')) return 'Неверный email';
+                        if (value.isEmpty) return 'Email енгізіңіз';
+                        if (!value.contains('@')) return 'Email қате';
                         return null;
                       },
                     ),
                     const SizedBox(height: 16),
 
-                    // Пароль
                     TextFormField(
                       controller: _password,
                       obscureText: _obscure,
                       decoration: InputDecoration(
-                        labelText: 'Пароль',
+                        labelText: 'Құпиясөз',
                         prefixIcon: const Icon(Icons.lock),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          icon: Icon(_obscure
-                              ? Icons.visibility
-                              : Icons.visibility_off),
+                          icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
                       validator: (v) {
                         final value = v ?? '';
-                        if (value.length < 6) return 'Минимум 6 символов';
+                        if (value.length < 6) return 'Кемі 6 таңба';
                         return null;
                       },
                     ),
@@ -143,8 +250,7 @@ class _LoginPageState extends State<LoginPage> {
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(_error!,
-                            style: const TextStyle(color: Colors.red)),
+                        child: Text(_error!, style: const TextStyle(color: Colors.red)),
                       ),
 
                     SizedBox(
@@ -153,20 +259,27 @@ class _LoginPageState extends State<LoginPage> {
                         onPressed: _loading ? null : _login,
                         child: _loading
                             ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2))
-                            : const Text('Войти'),
+                                width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Кіру'),
                       ),
                     ),
+
+                    if (availableType != null) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _loading ? null : _authBiometrics,
+                          icon: Icon(_getBiometricIcon(availableType)),
+                          label: Text(_getBiometricLabel(availableType)),
+                        ),
+                      ),
+                    ],
+
                     const SizedBox(height: 6),
                     TextButton(
-                      onPressed: _loading
-                          ? null
-                          : () => Navigator.pushReplacementNamed(
-                              context, '/register'),
-                      child: const Text('Нет аккаунта? Зарегистрироваться'),
+                      onPressed: _loading ? null : () => Navigator.pushReplacementNamed(context, '/register'),
+                      child: const Text('Аккаунт жоқ па? Тіркелу'),
                     ),
                   ],
                 ),

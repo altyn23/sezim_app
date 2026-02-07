@@ -1,5 +1,12 @@
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.npmrc
+
+# --- Flutter / Dart ---
 .dart_tool/
-.buildlog/
 .packages
 .pub-cache/
 .flutter-plugins
@@ -9,42 +16,34 @@
 build/
 coverage/
 pubspec.lock
-ios/Pods/
-ios/.symlinks/
-ios/Flutter/Flutter.podspec
-ios/Flutter/Generated.xcconfig
-ios/Flutter/ephemeral/
-ios/Runner/GeneratedPluginRegistrant.*
-*.xcworkspace
-DerivedData/
-.dart_tool/
 .buildlog/
-.packages
-.pub-cache/
-.flutter-plugins
-.flutter-plugins-dependencies
-.melos_tool/
-.flutter-*
-build/
-coverage/
-pubspec.lock 
+
+# --- iOS ---
 ios/Pods/
 ios/.symlinks/
+ios/Flutter/ephemeral/
 ios/Flutter/Flutter.podspec
 ios/Flutter/Generated.xcconfig
-ios/Flutter/ephemeral/
 ios/Runner/GeneratedPluginRegistrant.*
 *.xcworkspace
 DerivedData/
 
+# --- Android ---
 android/.gradle/
 android/app/build/
+android/local.properties
+
+# --- Node backend ---
+node_modules/
 backend/node_modules/
-backend/.env
-backend/.npmrc
-backend/.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# --- OS / IDE ---
 .DS_Store
 .idea/
 .vscode/
 .metadata
-sezim_app.iml
+*.iml
+ios_backup/

@@ -1,0 +1,496 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'config.dart';
+import 'session_chat_page.dart';
+
+class ChatScreen extends StatelessWidget {
+  const ChatScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Чаттар')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          _ChatTile(
+            title: 'Sezim AI',
+            subtitle: 'AI көмекшімен сөйлесу',
+            icon: Icons.smart_toy_outlined,
+            color: cs.primary,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const _AiChatPage()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _ChatTile(
+            title: 'Психологпен чат',
+            subtitle: 'Клиент ↔ психолог сессиялары',
+            icon: Icons.psychology_alt_outlined,
+            color: cs.tertiary,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const _PsySessionsPage()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChatTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ChatTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cs.outlineVariant.withOpacity(0.6)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(icon, color: color),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+      ),
+    );
+  }
+}
+class _AiChatMessage {
+  final String text;
+  final bool isUser;
+
+  _AiChatMessage({required this.text, required this.isUser});
+}
+
+class _AiChatPage extends StatefulWidget {
+  const _AiChatPage();
+
+  @override
+  State<_AiChatPage> createState() => _AiChatPageState();
+}
+
+class _AiChatPageState extends State<_AiChatPage> {
+  final TextEditingController _controller = TextEditingController();
+  final List<_AiChatMessage> _messages = [];
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _messages.add(
+      _AiChatMessage(
+        isUser: false,
+        text: 'Сәлем! Мен Sezim AI көмекшісімін 💜\n'
+            'Мұнда сен өз жағдайың туралы айтып, қолдау мен бағыт сұрай аласың.\n'
+            'Мен дәрігер мен адвокаттың орнын баспаймын, бірақ ақпаратпен және идеяммен көмектесемін.',
+      ),
+    );
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+
+    setState(() {
+      _controller.clear();
+      _messages.add(_AiChatMessage(text: text, isUser: true));
+      _sending = true;
+    });
+
+    try {
+      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/ai/chat');
+
+      final response = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'message': text}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final reply = (data['reply'] ??
+                data['answer'] ??
+                data['message'] ??
+                'Кешір, қазір жауап бере алмадым...') as String;
+
+        setState(() {
+          _messages.add(_AiChatMessage(text: reply, isUser: false));
+        });
+      } else {
+        setState(() {
+          _messages.add(
+            _AiChatMessage(
+              text: 'Сервермен байланыс кезінде қате болды.\nКейінірек қайталап көрші.',
+              isUser: false,
+            ),
+          );
+        });
+      }
+    } catch (_) {
+      setState(() {
+        _messages.add(
+          _AiChatMessage(
+            text: 'Қазір жауап бере алмай тұрмын.\nИнтернетті немесе серверді тексеріп көрші.',
+            isUser: false,
+          ),
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F7FB),
+      appBar: AppBar(
+        title: const Text('Sezim AI', style: TextStyle(fontWeight: FontWeight.w700)),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+              reverse: true,
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final msg = _messages[_messages.length - 1 - index];
+                return _AiChatBubble(message: msg);
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          SafeArea(
+            top: false,
+            child: Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      minLines: 1,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        hintText: 'Жазыңыз...',
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _sending ? null : _sendMessage,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(Icons.send, color: theme.colorScheme.primary, size: 22),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AiChatBubble extends StatelessWidget {
+  final _AiChatMessage message;
+  const _AiChatBubble({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final isUser = message.isUser;
+    final align = isUser ? Alignment.centerRight : Alignment.centerLeft;
+    final bgColor = isUser ? const Color(0xFF6C56D9) : Colors.white;
+    final textColor = isUser ? Colors.white : Colors.black87;
+
+    return Align(
+      alignment: align,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(14),
+            topRight: const Radius.circular(14),
+            bottomLeft: isUser ? const Radius.circular(14) : const Radius.circular(4),
+            bottomRight: isUser ? const Radius.circular(4) : const Radius.circular(14),
+          ),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 3))],
+        ),
+        child: Text(message.text, style: TextStyle(color: textColor, fontSize: 14, height: 1.3)),
+      ),
+    );
+  }
+}
+
+class _PsySessionsPage extends StatefulWidget {
+  const _PsySessionsPage();
+
+  @override
+  State<_PsySessionsPage> createState() => _PsySessionsPageState();
+}
+
+class _PsySessionsPageState extends State<_PsySessionsPage> {
+  final _storage = const FlutterSecureStorage();
+  bool loading = true;
+  String? error;
+  List<dynamic> items = [];
+
+  Future<String?> _token() => _storage.read(key: 'auth_token');
+
+  Future<String?> _role() async {
+    final token = await _token();
+    if (token == null || token.isEmpty) return null;
+
+    final res = await http.get(
+      Uri.parse('${AppConfig.apiBaseUrl}/api/user/me'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (res.statusCode != 200) return null;
+
+    final data = jsonDecode(res.body);
+    if (data is Map && data['role'] != null) return data['role'].toString();
+    return null;
+  }
+
+  String _niceDate(String s) => s.replaceAll('T', ' ').replaceAll('.000Z', '');
+
+  Future<void> load() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final token = await _token();
+      if (token == null || token.isEmpty) {
+        setState(() {
+          loading = false;
+          error = 'Токен жоқ. Қайта кіріңіз.';
+        });
+        return;
+      }
+
+      final role = await _role();
+
+      final endpoint = (role == 'psychology' || role == 'psychologist')
+          ? '/api/appointment/my'
+          : '/api/appointment/mine';
+
+      final res = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}$endpoint'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+      if (res.statusCode != 200) {
+        setState(() {
+          loading = false;
+          error = 'API қатесі: ${res.statusCode}\n$endpoint';
+        });
+        return;
+      }
+
+      setState(() {
+        items = (body is Map && body['items'] is List) ? body['items'] : [];
+        loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        loading = false;
+        error = 'Қате: $e';
+      });
+    }
+  }
+
+  Future<void> _createJitsi(String appointmentId) async {
+    final token = await _token();
+    if (token == null || token.isEmpty) return;
+
+    final res = await http.post(
+      Uri.parse('${AppConfig.apiBaseUrl}/api/session-chat/$appointmentId/jitsi'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (!mounted) return;
+
+    if (res.statusCode == 200) {
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final link = (data['jitsiLink'] ?? '') as String;
+
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Jitsi дайын ✅'),
+          content: Text(link),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('ОК'))],
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Jitsi қатесі: ${res.statusCode}')),
+      );
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+
+    if (error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Психологпен чат')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(error!, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                ElevatedButton(onPressed: load, child: const Text('Қайта жүктеу')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Психологпен чат'),
+        actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))],
+      ),
+      body: items.isEmpty
+          ? const Center(child: Text('Әзірге сессия жоқ'))
+          : ListView.builder(
+              itemCount: items.length,
+              itemBuilder: (_, i) {
+                final a = items[i] as Map<String, dynamic>;
+                final id = (a['_id'] ?? '').toString();
+
+                final u = a['userId'];
+                String userName = 'Клиент';
+                if (u is Map && u['name'] != null) userName = u['name'].toString();
+
+                final dt = _niceDate((a['dateTime'] ?? '').toString());
+
+                return Card(
+                  margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: ListTile(
+                    title: Text(userName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text(dt),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SessionChatPage(
+                          appointmentId: id,
+                          title: 'Сессия чаты',
+                        ),
+                      ),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Чат',
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SessionChatPage(
+                                appointmentId: id,
+                                title: 'Сессия чаты',
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Jitsi құру',
+                          icon: const Icon(Icons.video_call),
+                          onPressed: () => _createJitsi(id),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
