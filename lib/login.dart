@@ -190,10 +190,11 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final availableType = _availableBiometricType;
 
     return Scaffold(
-      backgroundColor: Colors.pink.shade50,
+      backgroundColor: cs.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -204,12 +205,12 @@ class _LoginPageState extends State<LoginPage> {
                 key: _formKey,
                 child: Column(
                   children: [
-                    const Icon(Icons.lock, size: 72, color: Colors.pink),
+                    Icon(Icons.lock, size: 72, color: cs.primary),
                     const SizedBox(height: 12),
                     const Text('Кіру',
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                        style: TextStyle(
+                            fontSize: 28, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 20),
-
                     TextFormField(
                       controller: _email,
                       decoration: const InputDecoration(
@@ -226,7 +227,6 @@ class _LoginPageState extends State<LoginPage> {
                       },
                     ),
                     const SizedBox(height: 16),
-
                     TextFormField(
                       controller: _password,
                       obscureText: _obscure,
@@ -235,7 +235,9 @@ class _LoginPageState extends State<LoginPage> {
                         prefixIcon: const Icon(Icons.lock),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                          icon: Icon(_obscure
+                              ? Icons.visibility
+                              : Icons.visibility_off),
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
@@ -245,25 +247,26 @@ class _LoginPageState extends State<LoginPage> {
                         return null;
                       },
                     ),
-
                     const SizedBox(height: 18),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(_error!, style: const TextStyle(color: Colors.red)),
+                        child: Text(_error!,
+                            style: const TextStyle(color: Colors.red)),
                       ),
-
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: _loading ? null : _login,
                         child: _loading
                             ? const SizedBox(
-                                width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
                             : const Text('Кіру'),
                       ),
                     ),
-
                     if (availableType != null) ...[
                       const SizedBox(height: 12),
                       SizedBox(
@@ -275,10 +278,12 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                     ],
-
                     const SizedBox(height: 6),
                     TextButton(
-                      onPressed: _loading ? null : () => Navigator.pushReplacementNamed(context, '/register'),
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.pushReplacementNamed(
+                              context, '/register'),
                       child: const Text('Аккаунт жоқ па? Тіркелу'),
                     ),
                   ],

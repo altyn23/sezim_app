@@ -79,8 +79,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: Colors.pink.shade50,
+      backgroundColor: cs.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -91,7 +92,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 key: _formKey,
                 child: Column(
                   children: [
-                    const Icon(Icons.person_add, size: 72, color: Colors.pink),
+                    Icon(Icons.person_add, size: 72, color: cs.primary),
                     const SizedBox(height: 12),
                     const Text(
                       'Тіркелу',
@@ -123,8 +124,10 @@ class _RegisterPageState extends State<RegisterPage> {
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         final value = v?.trim() ?? '';
-                        if (value.isEmpty) return 'Электронды поштаны енгізіңіз';
-                        if (!value.contains('@')) return 'Электронды пошта қате';
+                        if (value.isEmpty)
+                          return 'Электронды поштаны енгізіңіз';
+                        if (!value.contains('@'))
+                          return 'Электронды пошта қате';
                         return null;
                       },
                     ),
@@ -139,7 +142,8 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
                       validator: (v) {
                         final value = v ?? '';
-                        if (value.length < 6) return 'Кемінде 6 таңба болуы керек';
+                        if (value.length < 6)
+                          return 'Кемінде 6 таңба болуы керек';
                         return null;
                       },
                     ),
@@ -153,7 +157,8 @@ class _RegisterPageState extends State<RegisterPage> {
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
-                        if (v != _password.text) return 'Құпиясөздер сәйкес емес';
+                        if (v != _password.text)
+                          return 'Құпиясөздер сәйкес емес';
                         return null;
                       },
                     ),
@@ -174,7 +179,8 @@ class _RegisterPageState extends State<RegisterPage> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Text('Тіркелу'),
                       ),
@@ -183,7 +189,8 @@ class _RegisterPageState extends State<RegisterPage> {
                     TextButton(
                       onPressed: _loading
                           ? null
-                          : () => Navigator.pushReplacementNamed(context, '/login'),
+                          : () =>
+                              Navigator.pushReplacementNamed(context, '/login'),
                       child: const Text('Аккаунтыңыз бар ма? Кіру'),
                     ),
                   ],

@@ -9,10 +9,12 @@ import 'register.dart';
 import 'profile.dart';
 import 'psychologist_home.dart';
 import 'app_theme.dart';
+import 'theme_controller.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('kk', null);
+  await ThemeController.instance.load();
   runApp(const MyApp());
 }
 
@@ -49,28 +51,33 @@ class MyApp extends StatelessWidget {
           );
         }
 
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'Sezim',
-          supportedLocales: const [
-            Locale('kk'),
-          ],
-          locale: const Locale('kk'),
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.light,
-          home: snapshot.data as Widget,
-          routes: {
-            '/login': (_) => const LoginPage(),
-            '/register': (_) => const RegisterPage(),
-            '/home': (_) => const HomeScreen(),
-            '/profile': (_) => const ProfileScreen(),
-            '/psy_home': (_) => const PsychologistHome(),
+        return ValueListenableBuilder<ThemeMode>(
+          valueListenable: ThemeController.instance.mode,
+          builder: (_, mode, __) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'Sezim',
+              supportedLocales: const [
+                Locale('kk'),
+              ],
+              locale: const Locale('kk'),
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: mode,
+              home: snapshot.data as Widget,
+              routes: {
+                '/login': (_) => const LoginPage(),
+                '/register': (_) => const RegisterPage(),
+                '/home': (_) => const HomeScreen(),
+                '/profile': (_) => const ProfileScreen(),
+                '/psy_home': (_) => const PsychologistHome(),
+              },
+            );
           },
         );
       },

@@ -5,6 +5,7 @@ import 'psychologi.dart';
 import 'low.dart';
 import 'chat.dart';
 import 'profile.dart';
+import 'theme_controller.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -74,6 +75,19 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         centerTitle: true,
         actions: [
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: ThemeController.instance.mode,
+            builder: (_, mode, __) {
+              final isDark = mode == ThemeMode.dark;
+              return IconButton(
+                tooltip: isDark ? 'Light theme' : 'Dark theme',
+                onPressed: () => ThemeController.instance.toggleLightDark(),
+                icon: Icon(isDark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Жеке кабинет',
             onPressed: _openProfile,

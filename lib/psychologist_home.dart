@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'app_theme.dart';
 import 'login.dart';
 import 'psy_appointments.dart';
 import 'psy_calendar_page.dart';
 import 'psy_content_page.dart';
 import 'psy_profile_page.dart';
+import 'theme_controller.dart';
 
 class PsychologistHome extends StatefulWidget {
   const PsychologistHome({super.key});
@@ -55,38 +55,41 @@ class _PsychologistHomeState extends State<PsychologistHome> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: AppTheme.light.copyWith(
-        scaffoldBackgroundColor: const Color(0xFFF6F7FB),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF6F7FB),
-          foregroundColor: Color(0xFF101828),
-          elevation: 0,
+    return Scaffold(
+      extendBody: true,
+      appBar: AppBar(
+        title: Text(_titleByIndex(_index)),
+        centerTitle: true,
+        actions: [
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: ThemeController.instance.mode,
+            builder: (_, mode, __) {
+              final isDark = mode == ThemeMode.dark;
+              return IconButton(
+                tooltip: isDark ? 'Light theme' : 'Dark theme',
+                onPressed: () => ThemeController.instance.toggleLightDark(),
+                icon: Icon(isDark
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: _logout,
+            tooltip: "Шығу",
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          child: _pages[_index],
         ),
       ),
-      child: Scaffold(
-        extendBody: true,
-        appBar: AppBar(
-          title: Text(_titleByIndex(_index)),
-          centerTitle: true,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: _logout,
-              tooltip: "Шығу",
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: _pages[_index],
-          ),
-        ),
-        bottomNavigationBar: _PrettyBottomNav(
-          currentIndex: _index,
-          onTap: (i) => setState(() => _index = i),
-        ),
+      bottomNavigationBar: _PrettyBottomNav(
+        currentIndex: _index,
+        onTap: (i) => setState(() => _index = i),
       ),
     );
   }
