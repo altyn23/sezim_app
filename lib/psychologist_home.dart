@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'app_theme.dart';
 import 'login.dart';
 import 'psy_appointments.dart';
 import 'psy_calendar_page.dart';
@@ -54,40 +55,38 @@ class _PsychologistHomeState extends State<PsychologistHome> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      appBar: AppBar(
-        title: Text(_titleByIndex(_index)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
-            tooltip: "Шығу",
-          ),
-        ],
-      ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFF6F8FF),
-              Color(0xFFFDFDFF),
-            ],
-          ),
+    return Theme(
+      data: AppTheme.light.copyWith(
+        scaffoldBackgroundColor: const Color(0xFFF6F7FB),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF6F7FB),
+          foregroundColor: Color(0xFF101828),
+          elevation: 0,
         ),
-        child: SafeArea(
+      ),
+      child: Scaffold(
+        extendBody: true,
+        appBar: AppBar(
+          title: Text(_titleByIndex(_index)),
+          centerTitle: true,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout),
+              onPressed: _logout,
+              tooltip: "Шығу",
+            ),
+          ],
+        ),
+        body: SafeArea(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 250),
             child: _pages[_index],
           ),
         ),
-      ),
-      bottomNavigationBar: _PrettyBottomNav(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
+        bottomNavigationBar: _PrettyBottomNav(
+          currentIndex: _index,
+          onTap: (i) => setState(() => _index = i),
+        ),
       ),
     );
   }
@@ -129,10 +128,14 @@ class _PrettyBottomNav extends StatelessWidget {
         selectedFontSize: 12,
         unselectedFontSize: 12,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.verified_user), label: "Профиль"),
-          BottomNavigationBarItem(icon: Icon(Icons.calendar_month), label: "Күнтізбе"),
-          BottomNavigationBarItem(icon: Icon(Icons.event_available), label: "Жазбалар"),
-          BottomNavigationBarItem(icon: Icon(Icons.edit_note), label: "Контент"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.verified_user), label: "Профиль"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.calendar_month), label: "Күнтізбе"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.event_available), label: "Жазбалар"),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.edit_note), label: "Контент"),
         ],
       ),
     );

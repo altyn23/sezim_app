@@ -15,23 +15,52 @@ class _PsyCalendarPageState extends State<PsyCalendarPage> {
   // временно локально, потом заменим на API
   final Map<String, List<_Slot>> _slotsByDate = {};
 
-  String _key(DateTime d) => "${d.year}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}";
+  String _key(DateTime d) =>
+      "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
 
   @override
   Widget build(BuildContext context) {
     final key = _key(_selectedDay);
     final slots = _slotsByDate[key] ?? [];
+    final cs = Theme.of(context).colorScheme;
 
-    return Padding(
+    return ListView(
       padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          Card(
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
             child: TableCalendar(
               firstDay: DateTime.utc(2020, 1, 1),
               lastDay: DateTime.utc(2035, 12, 31),
               focusedDay: _focusedDay,
               selectedDayPredicate: (day) => isSameDay(day, _selectedDay),
+              calendarStyle: CalendarStyle(
+                outsideTextStyle:
+                    TextStyle(color: cs.onSurface.withOpacity(0.35)),
+                defaultTextStyle: TextStyle(color: cs.onSurface),
+                todayDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  color: cs.primary.withOpacity(0.16),
+                ),
+                selectedDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  color: cs.primary,
+                ),
+                selectedTextStyle: TextStyle(color: cs.onPrimary),
+              ),
+              headerStyle: HeaderStyle(
+                titleCentered: false,
+                formatButtonVisible: false,
+                titleTextStyle: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               onDaySelected: (selected, focused) {
                 setState(() {
                   _selectedDay = selected;
@@ -41,52 +70,60 @@ class _PsyCalendarPageState extends State<PsyCalendarPage> {
               },
             ),
           ),
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: const Text("Бос уақыт қосу"),
-                  onPressed: () => _openAddSlotDialog(context),
-                ),
-              )
-            ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text("Бос уақыт қосу"),
+            onPressed: () => _openAddSlotDialog(context),
           ),
-
-          const SizedBox(height: 12),
-          Expanded(
-            child: slots.isEmpty
-                ? const Center(child: Text("Бұл күнге бос уақыт жоқ"))
-                : ListView.separated(
-                    itemCount: slots.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) {
-                      final s = slots[i];
-                      return Card(
-                        child: ListTile(
-                          title: Text("${s.start} - ${s.end} • ${s.format}"),
-                          subtitle: Text(s.isBooked ? "Бронь қойылған" : "Бос"),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: s.isBooked
-                                ? null
-                                : () {
-                                    setState(() {
-                                      slots.removeAt(i);
-                                      _slotsByDate[key] = slots;
-                                    });
-                                    // TODO: API DELETE /api/availability/:id
-                                  },
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+        ),
+        const SizedBox(height: 12),
+        if (slots.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE4E7EC)),
+            ),
+            child: Text(
+              "Бұл күнге бос уақыт жоқ",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: cs.onSurface.withOpacity(0.72),
+                  fontWeight: FontWeight.w600),
+            ),
           )
-        ],
-      ),
+        else
+          ...List.generate(slots.length, (i) {
+            final s = slots[i];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  title: Text("${s.start} - ${s.end} • ${s.format}"),
+                  subtitle: Text(s.isBooked ? "Бронь қойылған" : "Бос"),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: s.isBooked
+                        ? null
+                        : () {
+                            setState(() {
+                              slots.removeAt(i);
+                              _slotsByDate[key] = slots;
+                            });
+                            // TODO: API DELETE /api/availability/:id
+                          },
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
     );
   }
 
@@ -125,12 +162,15 @@ class _PsyCalendarPageState extends State<PsyCalendarPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Жабу")),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Жабу")),
           ElevatedButton(
             onPressed: () {
               final key = _key(_selectedDay);
               final list = _slotsByDate[key] ?? [];
-              list.add(_Slot(start: start, end: end, format: format, isBooked: false));
+              list.add(_Slot(
+                  start: start, end: end, format: format, isBooked: false));
               setState(() => _slotsByDate[key] = list);
 
               // TODO: API POST /api/availability (date,start,end,format)
@@ -143,10 +183,17 @@ class _PsyCalendarPageState extends State<PsyCalendarPage> {
     );
   }
 
-  Widget _timeField({required String label, required String initial, required ValueChanged<String> onChanged}) {
+  Widget _timeField({
+    required String label,
+    required String initial,
+    required ValueChanged<String> onChanged,
+  }) {
     return TextFormField(
       initialValue: initial,
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
       onChanged: onChanged,
     );
   }
@@ -158,5 +205,10 @@ class _Slot {
   final String format;
   final bool isBooked;
 
-  _Slot({required this.start, required this.end, required this.format, required this.isBooked});
+  _Slot({
+    required this.start,
+    required this.end,
+    required this.format,
+    required this.isBooked,
+  });
 }

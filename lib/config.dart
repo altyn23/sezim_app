@@ -1,5 +1,6 @@
-import 'dart:io';
-
 class AppConfig {
-  static const String apiBaseUrl = 'http://localhost:5050';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:5050',
+  );
 }

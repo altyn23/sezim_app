@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home.dart';
 import 'login.dart';
@@ -19,17 +19,19 @@ void main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  static const _storage = FlutterSecureStorage();
+
   Future<Widget> _getStartPage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
-    final role = prefs.getString('role');
+    final token = await _storage.read(key: 'auth_token');
+    final role = await _storage.read(key: 'role');
 
     if (token == null || token.isEmpty) {
       return const LoginPage();
     }
 
     if (role == 'psychologist') {
-      return PsychologistHome();    }
+      return const PsychologistHome();
+    }
 
     return const HomeScreen();
   }
@@ -50,7 +52,6 @@ class MyApp extends StatelessWidget {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'Sezim',
-
           supportedLocales: const [
             Locale('kk'),
           ],
@@ -60,19 +61,17 @@ class MyApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
-          themeMode: ThemeMode.system,
-
+          themeMode: ThemeMode.light,
           home: snapshot.data as Widget,
-
           routes: {
             '/login': (_) => const LoginPage(),
             '/register': (_) => const RegisterPage(),
             '/home': (_) => const HomeScreen(),
             '/profile': (_) => const ProfileScreen(),
-            '/psy_home': (_) => PsychologistHome(),          },
+            '/psy_home': (_) => const PsychologistHome(),
+          },
         );
       },
     );

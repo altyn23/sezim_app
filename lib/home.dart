@@ -145,7 +145,7 @@ class _HomeTab extends StatelessWidget {
         children: [
           _HeaderCard(onTap: () => _showDailyMessage(context)),
           const SizedBox(height: 18),
-          _SosButton(onPressed: () => showSosDialog(context)),
+          _SosButton(onPressed: () => launchEmergencyCall(context)),
           const SizedBox(height: 18),
           _FeatureCard(
             icon: Icons.ondemand_video_outlined,
@@ -249,8 +249,7 @@ class _HeaderCard extends StatelessWidget {
                   children: [
                     Text('Күннің хабарламасын ашу',
                         style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface)),
+                            fontWeight: FontWeight.w800, color: cs.onSurface)),
                     const SizedBox(height: 6),
                     Text('Бүгінге қысқа қолдау және мотивация',
                         style: TextStyle(
@@ -259,8 +258,7 @@ class _HeaderCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right,
-                  color: cs.onSurface.withOpacity(0.45))
+              Icon(Icons.chevron_right, color: cs.onSurface.withOpacity(0.45))
             ],
           ),
         ),
@@ -276,16 +274,16 @@ class _SosButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilledButton.icon(
-      icon: const Icon(Icons.emergency_share_outlined, size: 22),
+      icon: const Icon(Icons.emergency_share_outlined, size: 30),
       label: const Text(
         'SOS',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
       ),
       style: FilledButton.styleFrom(
-        backgroundColor: const Color(0xFFFF5A6A),
+        backgroundColor: const Color(0xFFD90429),
         foregroundColor: Colors.white,
-        minimumSize: const Size(double.infinity, 54),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        minimumSize: const Size(double.infinity, 74),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       onPressed: onPressed,
     );
@@ -402,4 +400,3 @@ class _ProfileHint extends StatelessWidget {
     );
   }
 }
-

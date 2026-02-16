@@ -22,9 +22,16 @@ class PsyProfilePage extends StatelessWidget {
     ];
 
     final reviews = const [
-      _Review(author: "Айдана", stars: 5, text: "Өте кәсіби. Сабырлы, нақты бағыт береді."),
-      _Review(author: "Жанерке", stars: 4, text: "Маған көмектесті, жақсы тыңдайды."),
-      _Review(author: "Аружан", stars: 5, text: "Сеанс өте пайдалы болды, рахмет!"),
+      _Review(
+          author: "Айдана",
+          stars: 5,
+          text: "Өте кәсіби. Сабырлы, нақты бағыт береді."),
+      _Review(
+          author: "Жанерке",
+          stars: 4,
+          text: "Маған көмектесті, жақсы тыңдайды."),
+      _Review(
+          author: "Аружан", stars: 5, text: "Сеанс өте пайдалы болды, рахмет!"),
     ];
 
     return SingleChildScrollView(
@@ -42,7 +49,6 @@ class PsyProfilePage extends StatelessWidget {
             reviewsCount: reviewsCount,
           ),
           const SizedBox(height: 14),
-
           _SectionTitle(
             title: "Сертификаттар",
             subtitle: "Клиент сенімі үшін сертификаттар міндетті",
@@ -57,7 +63,6 @@ class PsyProfilePage extends StatelessWidget {
           const SizedBox(height: 10),
           ...certificates.map((c) => _ChipCard(text: c)),
           const SizedBox(height: 18),
-
           _SectionTitle(
             title: "Профиль сапасы",
             subtitle: "Админ психологтың сенімділігін осы бойынша бағалайды",
@@ -72,7 +77,6 @@ class PsyProfilePage extends StatelessWidget {
           const SizedBox(height: 10),
           const _QualityChecklist(),
           const SizedBox(height: 18),
-
           _SectionTitle(
             title: "Пікірлер мен рейтинг",
             subtitle: "Клиенттер бағасы (админ сапаны бақылайды)",
@@ -80,7 +84,6 @@ class PsyProfilePage extends StatelessWidget {
           const SizedBox(height: 10),
           _RatingSummary(rating: rating, reviewsCount: reviewsCount),
           const SizedBox(height: 10),
-
           ...reviews.map((r) => _ReviewCard(review: r)),
         ],
       ),
@@ -157,12 +160,14 @@ class _ProfileHeaderCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   specialty,
-                  style: const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
+                  style:
+                      const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   "$city • Тәжірибе: $experienceYears жыл",
-                  style: const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
+                  style:
+                      const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -240,12 +245,22 @@ class _MiniStat extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(color: Color(0xFFE9E9FF), fontSize: 11)),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(color: Color(0xFFE9E9FF), fontSize: 11),
+                  ),
                   const SizedBox(height: 2),
                   Text(
+                    softWrap: false,
                     value,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800),
                   ),
                 ],
               ),
@@ -275,16 +290,21 @@ class _SectionTitle extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
-            Text(subtitle, style: const TextStyle(color: Color(0xFF667085), fontSize: 12)),
+            Text(subtitle,
+                style: const TextStyle(color: Color(0xFF667085), fontSize: 12)),
           ]),
         ),
         if (actionText != null)
           TextButton(
             onPressed: onAction,
-            child: Text(actionText!, style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(actionText!,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
       ],
     );
@@ -350,7 +370,10 @@ class _QualityChecklist extends StatelessWidget {
                   children: [
                     const Icon(Icons.check_circle, color: Color(0xFF12B76A)),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(t, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                    Expanded(
+                        child: Text(t,
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600))),
                   ],
                 ),
               ),
@@ -385,11 +408,13 @@ class _RatingSummary extends StatelessWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
           ),
           const SizedBox(width: 10),
-          Text("($reviewsCount пікір)", style: const TextStyle(color: Color(0xFF667085))),
+          Text("($reviewsCount пікір)",
+              style: const TextStyle(color: Color(0xFF667085))),
           const Spacer(),
           const Icon(Icons.insights, color: Color(0xFF2F6BFF)),
           const SizedBox(width: 6),
-          const Text("Админ бақылауы", style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text("Админ бақылауы",
+              style: TextStyle(fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -416,7 +441,8 @@ class _ReviewCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(review.author, style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text(review.author,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
               const Spacer(),
               _Stars(count: review.stars),
             ],
@@ -453,5 +479,6 @@ class _Review {
   final int stars;
   final String text;
 
-  const _Review({required this.author, required this.stars, required this.text});
+  const _Review(
+      {required this.author, required this.stars, required this.text});
 }

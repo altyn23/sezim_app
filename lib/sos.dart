@@ -4,9 +4,45 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'config.dart';
+
 const _storage = FlutterSecureStorage();
-const String kTokenKey = 'authToken';
+const String kTokenKey = 'auth_token';
+
+Future<void> launchEmergencyCall(BuildContext context) async {
+  const number = '112';
+  final tel = Uri(scheme: 'tel', path: number);
+  final telPrompt = Uri.parse('telprompt:$number');
+
+  var opened = false;
+  try {
+    opened = await launchUrl(tel, mode: LaunchMode.platformDefault);
+  } catch (_) {}
+  if (!opened) {
+    try {
+      opened = await launchUrl(telPrompt, mode: LaunchMode.platformDefault);
+    } catch (_) {}
+  }
+
+  if (opened || !context.mounted) return;
+
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Қоңырауды ашу мүмкін болмады'),
+      content: const Text(
+        'Нақты iPhone құрылғысында тексеріңіз. Симулятор қоңырауды ашпайды.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+}
 
 Future<void> showSosDialog(BuildContext context) async {
   await showModalBottomSheet(
@@ -140,7 +176,6 @@ class _SosSheetState extends State<_SosSheet> {
       final body = <String, dynamic>{
         'message': messageText,
         'source': 'sezim_app_mobile',
-
         if (_userName != null && _userName!.isNotEmpty) 'userName': _userName,
         if (_userEmail != null && _userEmail!.isNotEmpty)
           'userEmail': _userEmail,
