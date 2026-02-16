@@ -13,17 +13,10 @@ const String kTokenKey = 'auth_token';
 Future<void> launchEmergencyCall(BuildContext context) async {
   const number = '112';
   final tel = Uri(scheme: 'tel', path: number);
-  final telPrompt = Uri.parse('telprompt:$number');
-
   var opened = false;
   try {
     opened = await launchUrl(tel, mode: LaunchMode.platformDefault);
   } catch (_) {}
-  if (!opened) {
-    try {
-      opened = await launchUrl(telPrompt, mode: LaunchMode.platformDefault);
-    } catch (_) {}
-  }
 
   if (opened || !context.mounted) return;
 

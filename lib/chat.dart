@@ -90,9 +90,12 @@ class _ChatTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text(subtitle, style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
+                  Text(subtitle,
+                      style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
                 ],
               ),
             ),
@@ -103,6 +106,7 @@ class _ChatTile extends StatelessWidget {
     );
   }
 }
+
 class _AiChatMessage {
   final String text;
   final bool isUser;
@@ -157,9 +161,9 @@ class _AiChatPageState extends State<_AiChatPage> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final reply = (data['reply'] ??
-                data['answer'] ??
-                data['message'] ??
-                'Кешір, қазір жауап бере алмадым...') as String;
+            data['answer'] ??
+            data['message'] ??
+            'Кешір, қазір жауап бере алмадым...') as String;
 
         setState(() {
           _messages.add(_AiChatMessage(text: reply, isUser: false));
@@ -168,7 +172,8 @@ class _AiChatPageState extends State<_AiChatPage> {
         setState(() {
           _messages.add(
             _AiChatMessage(
-              text: 'Сервермен байланыс кезінде қате болды.\nКейінірек қайталап көрші.',
+              text:
+                  'Сервермен байланыс кезінде қате болды.\nКейінірек қайталап көрші.',
               isUser: false,
             ),
           );
@@ -178,7 +183,8 @@ class _AiChatPageState extends State<_AiChatPage> {
       setState(() {
         _messages.add(
           _AiChatMessage(
-            text: 'Қазір жауап бере алмай тұрмын.\nИнтернетті немесе серверді тексеріп көрші.',
+            text:
+                'Қазір жауап бере алмай тұрмын.\nИнтернетті немесе серверді тексеріп көрші.',
             isUser: false,
           ),
         );
@@ -201,7 +207,8 @@ class _AiChatPageState extends State<_AiChatPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F7FB),
       appBar: AppBar(
-        title: const Text('Sezim AI', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text('Sezim AI',
+            style: TextStyle(fontWeight: FontWeight.w700)),
         centerTitle: true,
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
@@ -247,7 +254,8 @@ class _AiChatPageState extends State<_AiChatPage> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : Icon(Icons.send, color: theme.colorScheme.primary, size: 22),
+                        : Icon(Icons.send,
+                            color: theme.colorScheme.primary, size: 22),
                   ),
                 ],
               ),
@@ -275,18 +283,27 @@ class _AiChatBubble extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(14),
             topRight: const Radius.circular(14),
-            bottomLeft: isUser ? const Radius.circular(14) : const Radius.circular(4),
-            bottomRight: isUser ? const Radius.circular(4) : const Radius.circular(14),
+            bottomLeft:
+                isUser ? const Radius.circular(14) : const Radius.circular(4),
+            bottomRight:
+                isUser ? const Radius.circular(4) : const Radius.circular(14),
           ),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 3))],
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 6,
+                offset: const Offset(0, 3))
+          ],
         ),
-        child: Text(message.text, style: TextStyle(color: textColor, fontSize: 14, height: 1.3)),
+        child: Text(message.text,
+            style: TextStyle(color: textColor, fontSize: 14, height: 1.3)),
       ),
     );
   }
@@ -304,25 +321,95 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
   bool loading = true;
   String? error;
   List<dynamic> items = [];
+  String _role = 'client';
 
   Future<String?> _token() => _storage.read(key: 'auth_token');
 
-  Future<String?> _role() async {
+  Future<void> _loadMe() async {
     final token = await _token();
-    if (token == null || token.isEmpty) return null;
+    if (token == null || token.isEmpty) return;
 
     final res = await http.get(
       Uri.parse('${AppConfig.apiBaseUrl}/api/user/me'),
       headers: {'Authorization': 'Bearer $token'},
     );
-    if (res.statusCode != 200) return null;
+    if (res.statusCode != 200) return;
 
     final data = jsonDecode(res.body);
-    if (data is Map && data['role'] != null) return data['role'].toString();
-    return null;
+    if (data is Map) {
+      _role = (data['role'] ?? 'client').toString();
+    }
   }
 
-  String _niceDate(String s) => s.replaceAll('T', ' ').replaceAll('.000Z', '');
+  String _niceDate(String raw) {
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return raw.replaceAll('T', ' ').replaceAll('.000Z', '');
+    final local = dt.toLocal();
+    final mm = local.month.toString().padLeft(2, '0');
+    final dd = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    return '$dd.$mm.${local.year} $hh:$min';
+  }
+
+  String _roleBasedName(Map<String, dynamic> appointment) {
+    final user = appointment['userId'];
+    final psy = appointment['psychologistId'];
+    final isPsych = _role == 'psychologist' || _role == 'admin';
+
+    if (isPsych) {
+      if (user is Map && (user['name'] ?? '').toString().trim().isNotEmpty) {
+        return user['name'].toString();
+      }
+      return 'Клиент';
+    }
+
+    if (psy is Map && (psy['name'] ?? '').toString().trim().isNotEmpty) {
+      return psy['name'].toString();
+    }
+    return 'Психолог';
+  }
+
+  String _roleBasedPeerId(Map<String, dynamic> appointment) {
+    final user = appointment['userId'];
+    final psy = appointment['psychologistId'];
+    final isPsych = _role == 'psychologist' || _role == 'admin';
+
+    if (isPsych) {
+      if (user is Map) return (user['_id'] ?? user['id'] ?? '').toString();
+      return '';
+    }
+    if (psy is Map) return (psy['_id'] ?? psy['id'] ?? '').toString();
+    return '';
+  }
+
+  List<Map<String, dynamic>> _buildConversationCards(List<dynamic> rawItems) {
+    final parsed = <Map<String, dynamic>>[];
+    for (final it in rawItems) {
+      if (it is Map<String, dynamic>) {
+        parsed.add(it);
+      } else if (it is Map) {
+        parsed.add(it.cast<String, dynamic>());
+      }
+    }
+
+    parsed.sort((a, b) {
+      final da = DateTime.tryParse((a['dateTime'] ?? '').toString()) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final db = DateTime.tryParse((b['dateTime'] ?? '').toString()) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return db.compareTo(da);
+    });
+
+    final byPeer = <String, Map<String, dynamic>>{};
+    for (final appt in parsed) {
+      final peerId = _roleBasedPeerId(appt);
+      final key = peerId.isEmpty ? (appt['_id'] ?? '').toString() : peerId;
+      byPeer.putIfAbsent(key, () => appt);
+    }
+
+    return byPeer.values.toList();
+  }
 
   Future<void> load() async {
     setState(() {
@@ -340,9 +427,9 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
         return;
       }
 
-      final role = await _role();
+      await _loadMe();
 
-      final endpoint = (role == 'psychology' || role == 'psychologist')
+      final endpoint = (_role == 'psychology' || _role == 'psychologist')
           ? '/api/appointment/my'
           : '/api/appointment/mine';
 
@@ -361,7 +448,10 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
       }
 
       setState(() {
-        items = (body is Map && body['items'] is List) ? body['items'] : [];
+        final raw = (body is Map && body['items'] is List)
+            ? body['items'] as List
+            : <dynamic>[];
+        items = _buildConversationCards(raw);
         loading = false;
       });
     } catch (e) {
@@ -377,7 +467,8 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
     if (token == null || token.isEmpty) return;
 
     final res = await http.post(
-      Uri.parse('${AppConfig.apiBaseUrl}/api/session-chat/$appointmentId/jitsi'),
+      Uri.parse(
+          '${AppConfig.apiBaseUrl}/api/session-chat/$appointmentId/jitsi'),
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -392,7 +483,11 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
         builder: (_) => AlertDialog(
           title: const Text('Jitsi дайын ✅'),
           content: Text(link),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('ОК'))],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('ОК'))
+          ],
         ),
       );
     } else {
@@ -410,7 +505,9 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     if (error != null) {
       return Scaffold(
@@ -423,7 +520,8 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
               children: [
                 Text(error!, textAlign: TextAlign.center),
                 const SizedBox(height: 12),
-                ElevatedButton(onPressed: load, child: const Text('Қайта жүктеу')),
+                ElevatedButton(
+                    onPressed: load, child: const Text('Қайта жүктеу')),
               ],
             ),
           ),
@@ -443,17 +541,17 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
               itemBuilder: (_, i) {
                 final a = items[i] as Map<String, dynamic>;
                 final id = (a['_id'] ?? '').toString();
-
-                final u = a['userId'];
-                String userName = 'Клиент';
-                if (u is Map && u['name'] != null) userName = u['name'].toString();
+                final userName = _roleBasedName(a);
 
                 final dt = _niceDate((a['dateTime'] ?? '').toString());
+                final isPsy = _role == 'psychologist' || _role == 'admin';
+                final canCreateJitsi = isPsy;
 
                 return Card(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: ListTile(
-                    title: Text(userName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    title: Text(userName,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text(dt),
                     onTap: () => Navigator.push(
                       context,
@@ -480,11 +578,12 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
                             ),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Jitsi құру',
-                          icon: const Icon(Icons.video_call),
-                          onPressed: () => _createJitsi(id),
-                        ),
+                        if (canCreateJitsi)
+                          IconButton(
+                            tooltip: 'Jitsi құру',
+                            icon: const Icon(Icons.video_call),
+                            onPressed: () => _createJitsi(id),
+                          ),
                       ],
                     ),
                   ),

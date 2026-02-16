@@ -1,49 +1,18 @@
-// backend/routes/appointment.js
 import express from "express";
 import Appointment from "../models/Appointment.js";
+import Availability from "../models/Availability.js";
 import { DateTime } from "luxon";
 import auth from "../middleware/auth.js";
 
 const router = express.Router();
 
 const TZ = "Asia/Qyzylorda";
-const START_HOUR = 9;
-const END_HOUR = 18;
 const STEP_MIN = 60;
-
-// строим слоты 09:00-18:00 по TZ, отдаём ISO UTC
-function buildDaySlotsTZ(dateStr) {
-  const day = DateTime.fromISO(dateStr, { zone: TZ });
-  if (!day.isValid) return [];
-
-  const start = day.set({ hour: START_HOUR, minute: 0, second: 0, millisecond: 0 });
-  const end = day.set({ hour: END_HOUR, minute: 0, second: 0, millisecond: 0 });
-
-  const slots = [];
-  for (let t = start; t < end; t = t.plus({ minutes: STEP_MIN })) {
-    slots.push(t.toUTC().toISO({ suppressMilliseconds: false }));
-  }
-  return slots;
-}
-
-// границы дня в TZ -> в UTC даты для Mongo
-function dayRangeTZ(dateStr) {
-  const startLocal = DateTime.fromISO(dateStr, { zone: TZ }).startOf("day");
-  if (!startLocal.isValid) return null;
-
-  const endLocal = startLocal.plus({ days: 1 });
-
-  return {
-    startUTC: startLocal.toUTC().toJSDate(),
-    endUTC: endLocal.toUTC().toJSDate(),
-  };
-}
 
 function isObjectIdLike(v) {
   return typeof v === "string" && /^[a-fA-F0-9]{24}$/.test(v);
 }
 
-// простая проверка доступа: клиент видит свои, психолог — свои
 function canAccessAppointment(appt, user) {
   const uid = user?.id?.toString();
   if (!uid) return false;
@@ -53,10 +22,160 @@ function canAccessAppointment(appt, user) {
   return uid === userId || uid === psyId;
 }
 
-/**
- * GET /api/appointment/my
- * Психолог: только его записи + имена клиентов
- */
+function dayRangeTZ(dateStr) {
+  const startLocal = DateTime.fromISO(dateStr, { zone: TZ }).startOf("day");
+  if (!startLocal.isValid) return null;
+
+  const endLocal = startLocal.plus({ days: 1 });
+  return {
+    startUTC: startLocal.toUTC().toJSDate(),
+    endUTC: endLocal.toUTC().toJSDate(),
+  };
+}
+
+function hmToMinutes(hm) {
+  const [h, m] = String(hm || "").split(":").map((x) => Number(x));
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN;
+  return h * 60 + m;
+}
+
+function minutesToHm(total) {
+  const h = Math.floor(total / 60)
+    .toString()
+    .padStart(2, "0");
+  const m = (total % 60).toString().padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+function normalizeFormat(value) {
+  const formatLower = String(value || "")
+    .trim()
+    .toLowerCase();
+
+  if (formatLower === "онлайн" || formatLower === "online") return "online";
+  if (formatLower === "офлайн" || formatLower === "offline") return "offline";
+  return "online";
+}
+
+function buildSlotsFromAvailability(dateStr, blocks) {
+  const slots = [];
+
+  for (const block of blocks) {
+    const startMins = hmToMinutes(block.start);
+    const endMins = hmToMinutes(block.end);
+    if (!Number.isFinite(startMins) || !Number.isFinite(endMins) || startMins >= endMins) continue;
+
+    for (let m = startMins; m + STEP_MIN <= endMins; m += STEP_MIN) {
+      const hm = minutesToHm(m);
+      const local = DateTime.fromISO(`${dateStr}T${hm}`, { zone: TZ });
+      if (local.isValid) {
+        slots.push({
+          isoUtc: local.toUTC().toISO({ suppressMilliseconds: false }),
+          hm,
+          format: block.format || "online",
+        });
+      }
+    }
+  }
+
+  return slots;
+}
+
+function isWithinAvailability(dateTimeUtc, dateKey, availability) {
+  const local = DateTime.fromJSDate(dateTimeUtc, { zone: "utc" }).setZone(TZ);
+  const localDateKey = local.toFormat("yyyy-MM-dd");
+  if (localDateKey !== dateKey) return false;
+
+  const localHm = local.toFormat("HH:mm");
+  const localMinutes = hmToMinutes(localHm);
+  const startMinutes = hmToMinutes(availability.start);
+  const endMinutes = hmToMinutes(availability.end);
+
+  if (!Number.isFinite(localMinutes) || !Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) {
+    return false;
+  }
+
+  return localMinutes >= startMinutes && localMinutes + STEP_MIN <= endMinutes;
+}
+
+router.get("/availability/my", auth, async (req, res) => {
+  try {
+    const date = String(req.query.date || "").trim();
+
+    const query = {
+      psychologistId: req.user.id,
+      isActive: true,
+    };
+    if (date) query.dateKey = date;
+
+    const items = await Availability.find(query).sort({ dateKey: 1, start: 1 }).lean();
+    res.json({ ok: true, tz: TZ, items });
+  } catch (e) {
+    res.status(500).json({ message: "Server error", error: e.message });
+  }
+});
+
+router.post("/availability", auth, async (req, res) => {
+  try {
+    const role = req.user?.role;
+    if (role !== "psychologist" && role !== "admin") {
+      return res.status(403).json({ message: "Only psychologist can edit availability" });
+    }
+
+    const dateKey = String(req.body?.dateKey || "").trim();
+    const start = String(req.body?.start || "").trim();
+    const end = String(req.body?.end || "").trim();
+    const format = normalizeFormat(req.body?.format || "online");
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      return res.status(400).json({ message: "dateKey is required (YYYY-MM-DD)" });
+    }
+
+    const startMins = hmToMinutes(start);
+    const endMins = hmToMinutes(end);
+    if (!Number.isFinite(startMins) || !Number.isFinite(endMins) || startMins >= endMins) {
+      return res.status(400).json({ message: "Invalid start/end time" });
+    }
+
+    const created = await Availability.create({
+      psychologistId: req.user.id,
+      dateKey,
+      start,
+      end,
+      format,
+      isActive: true,
+    });
+
+    res.status(201).json({ ok: true, item: created });
+  } catch (e) {
+    if (e?.code === 11000) {
+      return res.status(409).json({ message: "This availability slot already exists" });
+    }
+    res.status(500).json({ message: "Server error", error: e.message });
+  }
+});
+
+router.delete("/availability/:id", auth, async (req, res) => {
+  try {
+    const role = req.user?.role;
+    if (role !== "psychologist" && role !== "admin") {
+      return res.status(403).json({ message: "Only psychologist can edit availability" });
+    }
+
+    const item = await Availability.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Not found" });
+
+    if (item.psychologistId?.toString() !== req.user.id && role !== "admin") {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    await item.deleteOne();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ message: "Server error", error: e.message });
+  }
+});
+
 router.get("/my", auth, async (req, res) => {
   try {
     const items = await Appointment.find({
@@ -73,14 +192,10 @@ router.get("/my", auth, async (req, res) => {
   }
 });
 
-/**
- * GET /api/appointment/mine
- * Клиент: только его записи
- */
 router.get("/mine", auth, async (req, res) => {
   try {
     const items = await Appointment.find({ userId: req.user.id })
-      .populate("psychologistId", "name email phone")
+      .populate("psychologistId", "name email phone city avatarUrl")
       .sort({ dateTime: -1 })
       .lean();
 
@@ -90,60 +205,74 @@ router.get("/mine", auth, async (req, res) => {
   }
 });
 
-/**
- * GET /api/appointment/available?date=YYYY-MM-DD&psychologistId=...
- * Слоты на дату (по конкретному психологу)
- */
 router.get("/available", async (req, res) => {
   try {
     const date = String(req.query.date || "").trim();
     const psychologistId = String(req.query.psychologistId || "").trim();
 
     if (!date) return res.status(400).json({ message: "date is required (YYYY-MM-DD)" });
+    if (!psychologistId || !isObjectIdLike(psychologistId)) {
+      return res.status(400).json({ message: "psychologistId is required" });
+    }
 
     const range = dayRangeTZ(date);
     if (!range) return res.status(400).json({ message: "Invalid date format. Use YYYY-MM-DD" });
 
-    if (psychologistId && !isObjectIdLike(psychologistId)) {
-      return res.status(400).json({ message: "Invalid psychologistId" });
+    const blocks = await Availability.find({
+      psychologistId,
+      dateKey: date,
+      isActive: true,
+    })
+      .select("start end format")
+      .lean();
+
+    if (!blocks.length) {
+      return res.json({
+        ok: true,
+        tz: TZ,
+        date,
+        psychologistId,
+        totalSlots: 0,
+        busyCount: 0,
+        available: [],
+        availableLocal: [],
+        times: [],
+      });
     }
 
-    const allSlots = buildDaySlotsTZ(date);
+    const allSlots = buildSlotsFromAvailability(date, blocks);
+    const allIso = allSlots.map((s) => s.isoUtc);
 
-    const query = {
+    const busyDocs = await Appointment.find({
+      psychologistId,
       dateTime: { $gte: range.startUTC, $lt: range.endUTC },
       status: { $in: ["pending", "confirmed"] },
-    };
+    })
+      .select("dateTime")
+      .lean();
 
-    if (psychologistId) query.psychologistId = psychologistId;
-
-    const busyDocs = await Appointment.find(query).select("dateTime").lean();
     const busySet = new Set(busyDocs.map((a) => new Date(a.dateTime).toISOString()));
 
-    const available = allSlots.filter((iso) => !busySet.has(iso));
-    const availableLocal = available.map((iso) =>
-      DateTime.fromISO(iso, { zone: "utc" }).setZone(TZ).toFormat("dd.LL.yyyy HH:mm")
-    );
+    const availableSlots = allSlots.filter((s) => !busySet.has(s.isoUtc));
 
     res.json({
       ok: true,
       tz: TZ,
       date,
-      psychologistId: psychologistId || null,
-      totalSlots: allSlots.length,
+      psychologistId,
+      totalSlots: allIso.length,
       busyCount: busyDocs.length,
-      available,
-      availableLocal,
+      available: availableSlots.map((s) => s.isoUtc),
+      availableLocal: availableSlots.map((s) =>
+        DateTime.fromISO(s.isoUtc, { zone: "utc" }).setZone(TZ).toFormat("dd.LL.yyyy HH:mm")
+      ),
+      times: availableSlots.map((s) => s.hm),
     });
   } catch (e) {
     res.status(500).json({ message: "Server error", error: e.message });
   }
 });
 
-/**
- * GET /api/appointment
- * Общий список (по дате и/или психологу)
- */
 router.get("/", async (req, res) => {
   try {
     const date = String(req.query.date || "").trim();
@@ -170,15 +299,11 @@ router.get("/", async (req, res) => {
   }
 });
 
-/**
- * GET /api/appointment/:id
- * Получить одну запись (для клиента/психолога)
- */
 router.get("/:id", auth, async (req, res) => {
   try {
     const appt = await Appointment.findById(req.params.id)
       .populate("userId", "name email phone")
-      .populate("psychologistId", "name email phone")
+      .populate("psychologistId", "name email phone city avatarUrl")
       .lean();
 
     if (!appt) return res.status(404).json({ message: "Not found" });
@@ -190,13 +315,6 @@ router.get("/:id", auth, async (req, res) => {
   }
 });
 
-/**
- * POST /api/appointment
- * Создание записи клиентом:
- * body: { date_time, format, issues, psychologist_id }
- *
- * ✅ Важно: тут делаем проверку занятости слота.
- */
 router.post("/", auth, async (req, res) => {
   try {
     const { date_time, format, issues, psychologist_id } = req.body || {};
@@ -208,14 +326,7 @@ router.post("/", auth, async (req, res) => {
       return res.status(400).json({ message: "psychologist_id is required" });
     }
 
-    const formatLower = String(format).trim().toLowerCase();
-    const normalizedFormat =
-      formatLower === "онлайн" || formatLower === "online"
-        ? "online"
-        : formatLower === "офлайн" || formatLower === "offline"
-        ? "offline"
-        : "online";
-
+    const normalizedFormat = normalizeFormat(format);
     const normalizedIssues = Array.isArray(issues) ? issues : issues ? [String(issues)] : [];
 
     const dt = new Date(date_time);
@@ -223,7 +334,21 @@ router.post("/", auth, async (req, res) => {
       return res.status(400).json({ message: "Invalid date_time" });
     }
 
-    // ✅ Защита слота: проверка занятости у этого психолога на это время
+    const local = DateTime.fromJSDate(dt, { zone: "utc" }).setZone(TZ);
+    const dateKey = local.toFormat("yyyy-MM-dd");
+
+    const blocks = await Availability.find({
+      psychologistId: String(psychologist_id),
+      dateKey,
+      format: normalizedFormat,
+      isActive: true,
+    }).lean();
+
+    const allowedByAvailability = blocks.some((block) => isWithinAvailability(dt, dateKey, block));
+    if (!allowedByAvailability) {
+      return res.status(409).json({ message: "Slot is not available by psychologist schedule" });
+    }
+
     const already = await Appointment.findOne({
       psychologistId: String(psychologist_id),
       dateTime: dt,
@@ -245,7 +370,6 @@ router.post("/", auth, async (req, res) => {
       status: "pending",
     });
 
-    // roomName + jitsiLink
     appointment.roomName = appointment.roomName || `sezim-${appointment._id}`;
     appointment.jitsiLink = appointment.jitsiLink || `https://meet.jit.si/${appointment.roomName}`;
     await appointment.save();
@@ -257,16 +381,11 @@ router.post("/", auth, async (req, res) => {
   }
 });
 
-/**
- * PATCH /api/appointment/:id/cancel
- * Клиент отменяет свою запись -> статус cancelled
- */
 router.patch("/:id/cancel", auth, async (req, res) => {
   try {
     const appt = await Appointment.findById(req.params.id);
     if (!appt) return res.status(404).json({ message: "Not found" });
 
-    // только клиент-владелец записи
     if (appt.userId?.toString() !== req.user.id) {
       return res.status(403).json({ message: "Forbidden" });
     }
@@ -284,18 +403,13 @@ router.patch("/:id/cancel", auth, async (req, res) => {
   }
 });
 
-/**
- * POST /api/appointment/:id/jitsi
- * Создать/вернуть ссылку Jitsi (психолог или участники встречи)
- */
 router.post("/:id/jitsi", auth, async (req, res) => {
   try {
     const appt = await Appointment.findById(req.params.id);
     if (!appt) return res.status(404).json({ message: "Not found" });
 
     const allowed =
-      appt.userId?.toString() === req.user.id ||
-      appt.psychologistId?.toString() === req.user.id;
+      appt.userId?.toString() === req.user.id || appt.psychologistId?.toString() === req.user.id;
 
     if (!allowed) return res.status(403).json({ message: "Forbidden" });
 
