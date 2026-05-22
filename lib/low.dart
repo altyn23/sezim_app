@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 
+import 'ui/app_chrome.dart';
+
 class LawItem {
   final String id;
   final String title;
   final String article;
   final String description;
-  final String imageUrl;
+  final String simple;
+  final List<String> keywords;
 
-  LawItem({
+  const LawItem({
     required this.id,
     required this.title,
     required this.article,
     required this.description,
-    required this.imageUrl,
+    required this.simple,
+    required this.keywords,
   });
 }
 
 class LowScreen extends StatefulWidget {
-  const LowScreen({super.key});
+  final bool showBottomNav;
+
+  const LowScreen({super.key, this.showBottomNav = false});
 
   @override
   State<LowScreen> createState() => _LowScreenState();
@@ -25,260 +31,209 @@ class LowScreen extends StatefulWidget {
 
 class _LowScreenState extends State<LowScreen> {
   final TextEditingController _searchController = TextEditingController();
-
-  final List<LawItem> _allLaws = [
-  LawItem(
-    id: '1',
-    title: 'Всеобщие принципы равенства',
-    article: 'Конституция РК',
-    description:
-        'Гарантирует равенство прав и свобод всех граждан, независимо от пола, внешнего вида и религии. '
-        'Никто не может быть дискриминирован на основании одежды или вероисповедания.',
-        imageUrl: 'assets/images/Unknown.jpeg',
-  ),
-  LawItem(
-    id: '2',
-    title: 'Задача Уголовного кодекса — защита личности',
-    article: 'УК РК ст. 2',
-    description:
-        'Уголовный кодекс защищает права, свободы и законные интересы личности и общества. '
-        'Он определяет, какие действия считаются преступлениями и устанавливает наказания.',
-                imageUrl: 'assets/images/Unknown.jpeg',
-  ),
-  LawItem(
-    id: '3',
-    title: 'Бытовое насилие',
-    article: 'Закон РК «О профилактике бытового насилия»',
-    description:
-        'Предусматривает защиту от насилия в семье и близких отношениях, включая меры профилактики и защитные приказы.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-  ),
-  LawItem(
-    id: '4',
-    title: 'Побои и физическое насилие',
-    article: 'УК РК (разные статьи о причинении вреда)',
-    description:
-        'Любое физическое насилие, включая побои и причинение вреда здоровью, является преступлением. '
-        'Полиция обязана расследовать такие случаи.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '5',
-    title: 'Сталкинг (преследование)',
-    article: 'УК РК ст. 115‑1',
-    description:
-        'Навязчивое преследование человека против его воли — уголовное правонарушение. '
-        'За это могут назначаться штрафы, общественные работы или арест. :contentReference[oaicite:1]{index=1}',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '6',
-    title: 'Угроза насилием',
-    article: 'УК РК ст. 115',
-    description:
-        'Угроза убийством или причинением тяжкого вреда — преступление, даже если побои ещё не были нанесены.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '7',
-    title: 'Оскорбление личности',
-    article: 'УК РК ст. 131',
-    description:
-        'Оскорбление, унижающее честь и достоинство человека, является уголовно наказуемым действием.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '8',
-    title: 'Разжигание розни (в т.ч. религиозной)',
-    article: 'УК РК ст. 174',
-    description:
-        'Действия, направленные на разжигание социальной или религиозной розни, наказуемы — вплоть до лишения свободы. :contentReference[oaicite:2]{index=2}',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '9',
-    title: 'Угроза или насилие в связи с правосудием',
-    article: 'УК РК ст. 409',
-    description:
-        'Угроза или нанесение насилия в отношении людей, участвующих в правосудии или расследовании, наказуемы. :contentReference[oaicite:3]{index=3}',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '10',
-    title: 'Насилие в общественном месте',
-    article: 'УК РК (общие нормы)',
-    description:
-        'Любое насилие в общественном месте (улица, транспорт, работа, школа) также незаконно и карается по УК.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '11',
-    title: 'Экономическое насилие',
-    article: 'УК и КоАП РК (в зависимости от ситуации)',
-    description:
-        'Принуждение к отказу от дохода, контроль над финансовыми ресурсами и другие формы экономического давления могут быть наказуемы.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '12',
-    title: 'Психологическое насилие',
-    article: 'Закон РК «О профилактике бытового насилия»',
-    description:
-        'Запугивание, угрозы, оскорбления и другие формы морального давления признаются психологическим насилием.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  LawItem(
-    id: '13',
-    title: 'Цифровые угрозы и домогательства',
-    article: 'УК РК и КоАП РК',
-    description:
-        'Угрозы, домогательства или преследование через интернет также могут быть наказуемы по закону.',
-          imageUrl: 'assets/images/Unknown.jpeg',
-),
-  // LawItem(
-  //   id: '14',
-  //   title: 'Принуждение к браку',
-  //   article: 'УК РК (новые поправки)',
-  //   description:
-  //       'Принуждение к вступлению в брак против воли человека является уголовным преступлением. :contentReference[oaicite:4]{index=4}',
-  // ),
-  // LawItem(
-  //   id: '15',
-  //   title: 'Покушение на жизнь и здоровье',
-  //   article: 'УК РК (статьи об умышленном убийстве и тяжком вреде)',
-  //   description:
-  //       'Убийство или причинение тяжкого вреда здоровью — самые тяжкие преступления с серьёзными наказаниями.',
-  // ),
-  // LawItem(
-  //   id: '16',
-  //   title: 'Похищение человека',
-  //   article: 'УК РК (статьи о похищении)',
-  //   description:
-  //       'Похищение человека против его воли — уголовно наказуемо, и потерпевший имеет право на защиту.',
-  // ),
-  // LawItem(
-  //   id: '17',
-  //   title: 'Защитный (ограничительный) приказ',
-  //   article: 'Закон РК «О профилактике бытового насилия»',
-  //   description:
-  //       'Государственная мера, запрещающая обидчику приближаться или контактировать с пострадавшей.',
-  // ),
-  // LawItem(
-  //   id: '18',
-  //   title: 'Процессуальные права пострадавшего',
-  //   article: 'УПК РК',
-  //   description:
-  //       'Потерпевший имеет право участвовать в деле, подавать доказательства и требовать компенсации и защиты. :contentReference[oaicite:5]{index=5}',
-  // ),
-  // LawItem(
-  //   id: '19',
-  //   title: 'Защита персональных данных',
-  //   article: 'Закон РК о персональных данных',
-  //   description:
-  //       'Незаконный сбор или распространение личной информации без согласия личности запрещён и защищается законом.',
-  // ),
-  // LawItem(
-  //   id: '20',
-  //   title: 'Запрет на дискриминацию',
-  //   article: 'Закон РК «О государственных гарантиях равных прав»',
-  //   description:
-  //       'Ограничение прав из‑за пола, вероисповедания или внешнего вида запрещено законом.',
-  // ),
-  // LawItem(
-  //   id: '21',
-  //   title: 'Тяжкие и особо тяжкие преступления',
-  //   article: 'УК РК (соответствующие части)',
-  //   description:
-  //       'Тяжкие преступления (покушение на убийство, изнасилование, похищение и др.) имеют самые строгие наказания.',
-  // ),
-  // LawItem(
-  //   id: '22',
-  //   title: 'Обязанности полиции в деле насилия',
-  //   article: 'Законы об МВД и полиции',
-  //   description:
-  //       'Полиция обязана реагировать на сообщения о насилии и преследовании и принимать соответствующие меры.',
-  // ),
-  // LawItem(
-  //   id: '23',
-  //   title: 'Ответственность за клевету',
-  //   article: 'УК и КоАП РК (клевета и оскорбление)',
-  //   description:
-  //       'Ложные обвинения, клевета и порочащие слухи также могут быть наказуемы.',
-  // ),
-  // LawItem(
-  //   id: '24',
-  //   title: 'Усиление наказания за мотивы ненависти',
-  //   article: 'УК РК (отягчающие обстоятельства)',
-  //   description:
-  //       'Если преступление совершено по мотивам ненависти (по религии или другим признакам), наказание усиливается. :contentReference[oaicite:6]{index=6}',
-  // ),
-    
-  ];
-
   String _query = '';
+
+  final List<LawItem> _allLaws = const [
+    LawItem(
+      id: 'constitution-14',
+      title: 'Теңдік және кемсітпеу',
+      article: 'Қазақстан Республикасының Конституциясы, 14-бап',
+      description:
+          'Заң мен сот алдында жұрттың бәрі тең. Тегіне, әлеуметтік, лауазымдық және мүліктік жағдайына, жынысына, нәсіліне, ұлтына, тіліне, дінге көзқарасына, нанымына, тұрғылықты жеріне немесе өзге де жағдайларға байланысты ешкімді кемсітуге болмайды.',
+      simple:
+          'Сені жынысыңа, киіміңе, дініңе, ұлтыңа немесе жағдайыңа қарап кемсітуге болмайды. Қорғау сұрауға бәрінің құқығы тең.',
+      keywords: ['теңдік', 'кемсіту', 'құқық', 'әйел'],
+    ),
+    LawItem(
+      id: 'uk-32',
+      title: 'Қажетті қорғаныс',
+      article: 'Қазақстан Республикасының Қылмыстық кодексі, 32-бап',
+      description:
+          'Адам өзiнiң және басқа адамдардың жеке басын, құқықтарын, тұрғынжайын, мүлкін және заңмен қорғалатын мүдделерін қоғамға қауіпті қолсұғушылықтан қорғауға құқылы. Қажетті қорғаныс құқығы адамға шабуылдан қашу немесе көмек шақыру мүмкіндігі болғанына қарамастан тиесілі.',
+      simple:
+          'Егер саған немесе басқа адамға нақты қауіп төніп тұрса, өзіңді қорғауға құқығың бар. Бірақ қорғаныс шабуылдың қауіптілігіне сай болуы керек.',
+      keywords: ['қорғаныс', 'өзін қорғау', 'қауіп', 'шабуыл'],
+    ),
+    LawItem(
+      id: 'koap-73',
+      title: 'Отбасылық-тұрмыстық қатынастардағы құқық бұзушылық',
+      article: 'Әкімшілік құқық бұзушылық туралы кодекс, 73-бап',
+      description:
+          'Отбасылық-тұрмыстық қатынастағы адамдарға қатысты былапыт сөйлеу, қорлап тиісу, кемсіту, үй заттарын бүлдіру және тыныштығын бұзатын басқа да әрекеттер үшін әкімшілік жауаптылық көзделеді, егер әрекетте қылмыстық құқық бұзушылық белгілері болмаса.',
+      simple:
+          'Үй ішінде қорлау, қорқыту, мүлікті сындыру, тыныштық бермеу де “жай жанжал” емес. Мұндай жағдай полицияға хабарлауға негіз болады.',
+      keywords: ['тұрмыстық', 'отбасы', 'қорлау', 'кемсіту'],
+    ),
+    LawItem(
+      id: 'prevention-245',
+      title: 'Құқық бұзушылық профилактикасы және қорғау шаралары',
+      article:
+          '«Құқық бұзушылық профилактикасы туралы» ҚР Заңы, 30.12.2025 №245-VIII',
+      description:
+          'Бұл заң құқық бұзушылықтардың алдын алу бойынша мемлекеттік органдардың, ұйымдардың және азаматтардың қызметінің құқықтық, әлеуметтік және ұйымдастырушылық негіздерін белгілейді. 2009 жылғы тұрмыстық зорлық-зомбылық профилактикасы туралы заң 2025 жылғы жаңа заңмен күшін жойды.',
+      simple:
+          'Қазір тұрмыстық зорлық-зомбылыққа қатысты алдын алу шаралары жаңа профилактика заңымен және кодекстермен бірге қолданылады. Қауіп болса, полициядан қорғау шараларын сұрау керек.',
+      keywords: ['профилактика', 'қорғау', 'полиция', 'қауіпсіздік'],
+    ),
+    LawItem(
+      id: 'uk-106',
+      title: 'Денсаулыққа ауыр зиян келтіру',
+      article: 'Қылмыстық кодекс, 106-бап',
+      description:
+          'Денсаулыққа қасақана ауыр зиян келтіру қылмыстық жауаптылыққа әкеп соғады. Бұл өмірге қауіпті жарақат, ауыр зардап немесе ұзақ емделуді қажет ететін зиян болуы мүмкін.',
+      simple:
+          'Қатты ұрып, ауыр жарақат салса, бұл әкімшілік іс емес, қылмыстық іс болуы мүмкін. Дәрігерге қаралып, жарақатты тіркету маңызды.',
+      keywords: ['ауыр зиян', 'жарақат', 'ұру', 'денсаулық'],
+    ),
+    LawItem(
+      id: 'uk-107',
+      title: 'Денсаулыққа орташа зиян келтіру',
+      article: 'Қылмыстық кодекс, 107-бап',
+      description:
+          'Денсаулыққа қасақана ауырлығы орташа зиян келтіру үшін айыппұл, қоғамдық жұмыстар, бас бостандығын шектеу немесе айыру түріндегі жауаптылық қарастырылған.',
+      simple:
+          'Жарақат ауыр емес болып көрінсе де, емделуді қажет етсе немесе денсаулыққа нақты зиян келсе, оны тіркетіп, арыз беруге болады.',
+      keywords: ['орташа зиян', 'денсаулық', 'жарақат'],
+    ),
+    LawItem(
+      id: 'uk-108-1',
+      title: 'Денсаулыққа жеңіл зиян келтіру',
+      article: 'Қылмыстық кодекс, 108-1-бап',
+      description:
+          'Денсаулыққа қасақана жеңіл зиян келтіру қылмыстық құқық бұзушылық ретінде қаралады және айыппұл, қоғамдық жұмыстар немесе қамақ түріндегі жазаға әкеп соғуы мүмкін.',
+      simple:
+          'Көгеру, жара, жеңіл жарақат та ескерусіз қалмауы керек. Фото, дәрігер қорытындысы және куәгерлер кейін дәлел бола алады.',
+      keywords: ['жеңіл зиян', 'көгеру', 'жара'],
+    ),
+    LawItem(
+      id: 'uk-109-1',
+      title: 'Ұрып-соғу',
+      article: 'Қылмыстық кодекс, 109-1-бап',
+      description:
+          'Ұрып-соғу немесе денсаулыққа жеңіл зиян келтірмесе де тән ауырсынуын келтіретін өзге де күш қолдану әрекеттері үшін қылмыстық жауаптылық көзделеді.',
+      simple:
+          '“Ізі қалмады” деген сөз жауаптылық жоқ дегенді білдірмейді. Ауырсыну келтіретін күш қолданудың өзі заң бойынша қаралады.',
+      keywords: ['ұрып-соғу', 'күш қолдану', 'ауырсыну'],
+    ),
+    LawItem(
+      id: 'uk-110',
+      title: 'Қинау',
+      article: 'Қылмыстық кодекс, 110-бап',
+      description:
+          'Жүйелі түрде ұрып-соғу немесе өзге зорлық әрекеттері арқылы тән немесе психикалық зардап келтіру қинау ретінде бағалануы мүмкін.',
+      simple:
+          'Қайталанатын қорлық, ұру, қорқыту, психологиялық қысым — бір реттік жанжал емес. Мұндай жағдайды күнделікке жазып, дәлел жинау маңызды.',
+      keywords: ['қинау', 'психологиялық', 'қайталану', 'қысым'],
+    ),
+    LawItem(
+      id: 'uk-115',
+      title: 'Қорқыту',
+      article: 'Қылмыстық кодекс, 115-бап',
+      description:
+          'Өлтіремін немесе денсаулыққа ауыр зиян келтіремін деп қорқыту нақты қауіп ретінде қабылданса, қылмыстық жауаптылыққа негіз болуы мүмкін.',
+      simple:
+          'Хабарлама, аудио, қоңырау жазбасы, скриншот сияқты дәлелдерді сақта. Қорқыту қайталанса немесе нақты қауіп болса, дереу көмек шақыр.',
+      keywords: ['қорқыту', 'қауіп', 'хабарлама'],
+    ),
+    LawItem(
+      id: 'uk-120-121',
+      title: 'Жыныстық зорлық-зомбылық',
+      article: 'Қылмыстық кодекс, 120 және 121-баптар',
+      description:
+          'Зорлау және сексуалдық сипаттағы зорлық-зомбылық әрекеттері ауыр қылмыстарға жатады. Кәмелетке толмағандарға, дәрменсіз күйдегі адамға немесе күш қолдану арқылы жасалған әрекеттер үшін жауаптылық күшейеді.',
+      simple:
+          'Келісімсіз жасалған кез келген сексуалдық әрекетке “өзі кінәлі” деген түсінік жүрмейді. Медициналық көмекке жүгініп, дәлелдерді сақтаған дұрыс.',
+      keywords: ['зорлау', 'жыныстық', 'келісім', 'сексуалдық'],
+    ),
+    LawItem(
+      id: 'uk-125',
+      title: 'Адамды ұрлау',
+      article: 'Қылмыстық кодекс, 125-бап',
+      description:
+          'Адамды еркінен тыс алып кету немесе ұстау қылмыстық жауаптылыққа әкеп соғады.',
+      simple:
+          'Біреу сені еркіңнен тыс алып кетсе, қамап қойса немесе кетуге мүмкіндік бермесе, бұл қауіпті жағдай. Орналасқан жеріңді сенімді адамға жіберуге тырыс.',
+      keywords: ['ұрлау', 'қамау', 'еркіндік'],
+    ),
+    LawItem(
+      id: 'support-services',
+      title: 'Зардап шеккендерге арнайы әлеуметтік қызметтер',
+      article: 'Арнайы әлеуметтік қызметтер стандарты',
+      description:
+          'Тұрмыстық зорлық-зомбылықтан зардап шеккен адамдарға уақытша болу, кеңес беру, психологиялық және әлеуметтік қолдау қызметтері көрсетілуі мүмкін.',
+      simple:
+          'Қауіпсіз жер керек болса, дағдарыс орталықтары мен әлеуметтік қызметтерге жүгінуге болады. Бұл тек полиция емес, қолдау алу жолы.',
+      keywords: ['дағдарыс орталығы', 'қолдау', 'әлеуметтік қызмет'],
+    ),
+  ];
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() {
-      setState(() {
-        _query = _searchController.text.trim().toLowerCase();
-      });
+      setState(() => _query = _searchController.text.trim().toLowerCase());
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
 
     final filtered = _allLaws.where((law) {
       if (_query.isEmpty) return true;
       return law.title.toLowerCase().contains(_query) ||
           law.article.toLowerCase().contains(_query) ||
-          law.description.toLowerCase().contains(_query);
+          law.description.toLowerCase().contains(_query) ||
+          law.simple.toLowerCase().contains(_query) ||
+          law.keywords.any((x) => x.toLowerCase().contains(_query));
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Законы',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Поиск...',
-                prefixIcon:
-                    Icon(Icons.search, color: theme.colorScheme.primary),
+      appBar: widget.showBottomNav
+          ? AppBar(
+              title: Text('Құқық', style: sezimTitleStyle(context)),
+              centerTitle: true,
+            )
+          : null,
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Іздеу...',
+                  prefixIcon: Icon(Icons.search, color: cs.primary),
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
-
-            Expanded(
-              child: filtered.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Ничего не найдено',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14),
+              const SizedBox(height: 16),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const Center(child: Text('Ештеңе табылмады'))
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 18),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) =>
+                            _LawCard(law: filtered[index]),
                       ),
-                    )
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 14),
-                      itemBuilder: (context, index) {
-                        return _LawCard(law: filtered[index]);
-                      },
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
+      bottomNavigationBar:
+          widget.showBottomNav ? const SezimBottomNav(currentIndex: 2) : null,
     );
   }
 }
@@ -290,48 +245,50 @@ class _LawCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final cs = Theme.of(context).colorScheme;
 
-    return InkWell(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => LawDetailsScreen(law: law),
-          ),
-        );
-      },
-      child: Card(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        elevation: 1.5,
+    return Material(
+      color: cs.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => LawDetailsScreen(law: law)),
+          );
+        },
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 law.title,
                 style: TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w900,
                   fontSize: 16,
-                  color: theme.colorScheme.primary,
+                  color: cs.primary,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 law.article,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: Colors.black54,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: cs.onSurface.withValues(alpha: 0.62),
                 ),
               ),
               const SizedBox(height: 10),
               Text(
-                law.description.length > 100
-                    ? '${law.description.substring(0, 100)}...'
-                    : law.description,
-                style: const TextStyle(fontSize: 13),
+                law.simple,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface.withValues(alpha: 0.82),
+                ),
               ),
             ],
           ),
@@ -348,42 +305,100 @@ class LawDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(law.title),
+        leading: sezimBackButton(context),
+        title: Text('Бап түсіндірмесі', style: sezimTitleStyle(context)),
+        centerTitle: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: ListView(
-          children: [
-            Text(
-              law.article,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 17,
-              ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          Text(law.title, style: sezimTitleStyle(context, size: 22)),
+          const SizedBox(height: 8),
+          Text(
+            law.article,
+            style: TextStyle(
+              color: cs.primary,
+              fontWeight: FontWeight.w900,
+              fontSize: 15,
             ),
-            const SizedBox(height: 14),
-            Text(
-              law.description,
-              style: const TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(16),
+          ),
+          const SizedBox(height: 16),
+          _DetailBlock(
+            icon: Icons.description_outlined,
+            title: 'Заңда не айтылған',
+            text: law.description,
+          ),
+          const SizedBox(height: 12),
+          _DetailBlock(
+            icon: Icons.lightbulb_outline,
+            title: 'Қарапайым тілмен',
+            text: law.simple,
+          ),
+          const SizedBox(height: 12),
+          const _DetailBlock(
+            icon: Icons.info_outline,
+            title: 'Ескерту',
+            text:
+                'Бұл бөлім анықтамалық ақпарат береді. Нақты жағдайда полицияға, адвокатқа немесе дағдарыс орталығына жүгінген дұрыс.',
+          ),
+        ],
+      ),
+      bottomNavigationBar: const SezimBottomNav(currentIndex: 2),
+    );
+  }
+}
+
+class _DetailBlock extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String text;
+
+  const _DetailBlock({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.55)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w900, fontSize: 15),
+                ),
               ),
-              child: const Text(
-                '⚠️ Эта информация носит справочный характер.',
-                style: TextStyle(fontSize: 13),
-              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            text,
+            style: TextStyle(
+              height: 1.45,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface.withValues(alpha: 0.82),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

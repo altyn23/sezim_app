@@ -1,6 +1,7 @@
 import express from "express";
 import nodemailer from "nodemailer";
 import User from "../models/User.js";
+import { optionalAuth } from "../middleware/auth.js";
 
 const router = express.Router();
 
@@ -27,7 +28,7 @@ const transporter = nodemailer.createTransport({
   auth: { user: SMTP_USER, pass: SMTP_PASS },
 });
 
-router.post("/sos", async (req, res) => {
+router.post("/sos", optionalAuth, async (req, res) => {
   try {
     if (!SMTP_USER || !SMTP_PASS || !SOS_TO) {
       throw new Error("SMTP_USER, SMTP_PASS или SOS_TO отсутствуют в .env");
@@ -53,10 +54,31 @@ router.post("/sos", async (req, res) => {
       }
     }
 
-    const { type, comment, lat, lng, accuracy, ts } = req.body || {};
+    const {
+      type,
+      comment,
+      message,
+      lat,
+      lng,
+      accuracy,
+      ts,
+      userName,
+      userEmail,
+      userPhone,
+      userCity,
+    } = req.body || {};
+
+    userInfo = {
+      email: userInfo.email !== "—" ? userInfo.email : userEmail || "—",
+      name: userInfo.name !== "—" ? userInfo.name : userName || "—",
+      phone: userInfo.phone !== "—" ? userInfo.phone : userPhone || "—",
+      city: userInfo.city !== "—" ? userInfo.city : userCity || "—",
+    };
+
+    const text = String(comment || message || "").trim();
 
     const human = (
-      { police: "Полиция", mchs: "МЧС", ambulance: "Скорая" }[type] ||
+      { police: "Полиция", mchs: "МЧС", ambulance: "Скорая", sos: "SOS" }[type] ||
       "Не указано"
     );
 
@@ -75,7 +97,7 @@ router.post("/sos", async (req, res) => {
       `• Город: ${userInfo.city}`,
       "",
       "Сообщение пользователя:",
-      comment?.trim() ? comment.trim() : "—",
+      text || "—",
       "",
       `Тип происшествия: ${human}`,
       `Время: ${formattedTime}`,
@@ -84,6 +106,7 @@ router.post("/sos", async (req, res) => {
 
     if (lat && lng) {
       rows.push(`Координаты: ${lat}, ${lng}`);
+      if (accuracy) rows.push(`Точность: ${accuracy} м`);
       rows.push(
         `Карта: https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
       );

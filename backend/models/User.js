@@ -14,6 +14,9 @@ const userSchema = new mongoose.Schema(
     },
 
     passwordHash: { type: String, required: true },
+    passwordResetCodeHash: { type: String },
+    passwordResetExpiresAt: { type: Date },
+    passwordChangedAt: { type: Date },
 
     role: {
       type: String,
@@ -25,6 +28,10 @@ const userSchema = new mongoose.Schema(
     phone: String,
     city: String,
     avatarUrl: String,
+    specialty: { type: String, default: '' },
+    experienceYears: { type: Number, default: 0 },
+    about: { type: String, default: '' },
+    certificates: [{ type: String }],
   },
   { timestamps: true }
 );

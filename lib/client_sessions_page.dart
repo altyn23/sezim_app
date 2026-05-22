@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import 'config.dart';
 import 'session_chat_page.dart';
+import 'ui/app_chrome.dart';
 
 class ClientSessionsPage extends StatefulWidget {
   const ClientSessionsPage({super.key});
@@ -52,7 +53,9 @@ class _ClientSessionsPageState extends State<ClientSessionsPage> {
       }
 
       final decoded = jsonDecode(res.body);
-      final List list = (decoded is Map && decoded['items'] is List) ? decoded['items'] as List : [];
+      final List list = (decoded is Map && decoded['items'] is List)
+          ? decoded['items'] as List
+          : [];
 
       final mapped = <Map<String, dynamic>>[];
       for (final it in list) {
@@ -61,8 +64,10 @@ class _ClientSessionsPageState extends State<ClientSessionsPage> {
 
       // сортировка по времени (ближайшие сверху)
       mapped.sort((a, b) {
-        final da = DateTime.tryParse((a['dateTime'] ?? '').toString()) ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final db = DateTime.tryParse((b['dateTime'] ?? '').toString()) ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final da = DateTime.tryParse((a['dateTime'] ?? '').toString()) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final db = DateTime.tryParse((b['dateTime'] ?? '').toString()) ??
+            DateTime.fromMillisecondsSinceEpoch(0);
         return db.compareTo(da); // последние сверху (как в твоем /mine)
       });
 
@@ -127,7 +132,9 @@ class _ClientSessionsPageState extends State<ClientSessionsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Психологпен чат'),
+        leading: sezimBackButton(context),
+        title: Text('Психологпен чат', style: sezimTitleStyle(context)),
+        centerTitle: true,
         actions: [
           IconButton(
             onPressed: load,
@@ -149,7 +156,8 @@ class _ClientSessionsPageState extends State<ClientSessionsPage> {
 
                     return ListTile(
                       leading: const CircleAvatar(child: Icon(Icons.person)),
-                      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text(title,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text(subtitle),
                       trailing: const Icon(Icons.chat_bubble_outline),
                       onTap: () {
@@ -158,7 +166,8 @@ class _ClientSessionsPageState extends State<ClientSessionsPage> {
                           MaterialPageRoute(
                             builder: (_) => SessionChatPage(
                               appointmentId: (a['_id'] ?? '').toString(),
-                              title: title, // ✅ чат будет с конкретным психологом
+                              title:
+                                  title, // ✅ чат будет с конкретным психологом
                             ),
                           ),
                         );

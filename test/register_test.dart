@@ -3,72 +3,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sezim_app/register.dart';
 
 Widget _wrap() => const MaterialApp(home: RegisterPage());
+Finder get _submitButton => find.widgetWithText(ElevatedButton, 'Тіркелу');
 
 void main() {
-  testWidgets(' "Введите имя" жоқ деп күтеміз', (tester) async {
+  testWidgets('Показывает ошибки на пустой форме', (tester) async {
     await tester.pumpWidget(_wrap());
 
-    await tester.tap(find.text('Зарегистрироваться'));
+    await tester.tap(_submitButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Введите имя'), findsNothing,
-        reason: '"Введите имя" бар, бірақ біз жоқ деп тексердік');
+    expect(find.text('Аты-жөніңізді енгізіңіз'), findsOneWidget);
+    expect(find.text('Электронды поштаны енгізіңіз'), findsOneWidget);
+    expect(find.text('Кемінде 6 таңба болуы керек'), findsOneWidget);
   });
 
-  testWidgets(' Әдейі қате — "Введите email" жоқ деп күтеміз', (tester) async {
-    await tester.pumpWidget(_wrap());
-    await tester.tap(find.text('Зарегистрироваться'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Введите email'), findsNothing,
-        reason: ' "Введите email" бар, бірақ біз жоқ дедік');
-  });
-
-  testWidgets(' Әдейі қате — "Неверный email" шығады деп күтеміз',
-      (tester) async {
+  testWidgets('Показывает ошибку неверного email', (tester) async {
     await tester.pumpWidget(_wrap());
 
     await tester.enterText(find.byType(TextFormField).at(0), 'Altynai');
-    await tester.enterText(find.byType(TextFormField).at(1), 'a@b.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'invalid-email');
     await tester.enterText(find.byType(TextFormField).at(2), '123456');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
 
-    await tester.tap(find.text('Зарегистрироваться'));
+    await tester.tap(_submitButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Неверный email'), findsOneWidget,
-        reason: ' email дұрыс, сондықтан "Неверный email" шықпайды');
+    expect(find.text('Электронды пошта қате'), findsOneWidget);
   });
 
-  testWidgets(' Әдейі қате — пароль 6+ болса да "Минимум 6 символов" күтеміз',
-      (tester) async {
+  testWidgets('Показывает ошибку короткого пароля', (tester) async {
     await tester.pumpWidget(_wrap());
 
     await tester.enterText(find.byType(TextFormField).at(0), 'Altynai');
-    await tester.enterText(find.byType(TextFormField).at(1), 'a@b.com');
-    await tester.enterText(find.byType(TextFormField).at(2), '123456');
-    await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(1), 'a@b.kz');
+    await tester.enterText(find.byType(TextFormField).at(2), '123');
+    await tester.enterText(find.byType(TextFormField).at(3), '123');
 
-    await tester.tap(find.text('Зарегистрироваться'));
+    await tester.tap(_submitButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Минимум 6 символов'), findsOneWidget,
-        reason: 'пароль 6 символ, сондықтан бұл ошибка шықпайды');
+    expect(find.text('Кемінде 6 таңба болуы керек'), findsOneWidget);
   });
 
-  testWidgets(' пароли әртүрлі болса да "Пароли не совпадают" жоқ дейміз',
-      (tester) async {
+  testWidgets('Показывает ошибку несовпадения паролей', (tester) async {
     await tester.pumpWidget(_wrap());
 
     await tester.enterText(find.byType(TextFormField).at(0), 'Altynai');
-    await tester.enterText(find.byType(TextFormField).at(1), 'a@b.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'a@b.kz');
     await tester.enterText(find.byType(TextFormField).at(2), '123456');
     await tester.enterText(find.byType(TextFormField).at(3), '000000');
 
-    await tester.tap(find.text('Зарегистрироваться'));
+    await tester.tap(_submitButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Пароли не совпадают'), findsNothing,
-        reason: 'пароли әртүрлі, бірақ біз ошибка жоқ дедік');
+    expect(find.text('Құпиясөздер сәйкес емес'), findsOneWidget);
   });
 }

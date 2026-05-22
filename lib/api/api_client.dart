@@ -1,19 +1,18 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 
 class Api {
+  static const _storage = FlutterSecureStorage();
   static String get baseUrl => AppConfig.apiBaseUrl;
 
   static Future<void> saveToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('token', token);
+    await _storage.write(key: 'auth_token', value: token);
   }
 
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
+    return _storage.read(key: 'auth_token');
   }
 
   static Future<Map<String, dynamic>> _decodeJson(http.Response res) async {
@@ -66,6 +65,7 @@ class Api {
 
   static Future<Map<String, dynamic>> createAppointment({
     required DateTime dateTime,
+    required String psychologistId,
     required String format,
     List<String> issues = const [],
   }) async {
@@ -74,6 +74,7 @@ class Api {
       headers: await _headers(auth: true),
       body: jsonEncode({
         'date_time': dateTime.toUtc().toIso8601String(),
+        'psychologist_id': psychologistId,
         'format': format,
         'issues': issues,
       }),

@@ -59,7 +59,10 @@ class _RegisterPageState extends State<RegisterPage> {
         if (token == null || token.isEmpty) {
           throw Exception('Токен бос');
         }
+        final user = (data['user'] as Map?)?.cast<String, dynamic>();
+        final role = (user?['role'] as String?) ?? 'client';
         await _storage.write(key: 'auth_token', value: token);
+        await _storage.write(key: 'role', value: role);
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/home');
       } else {
@@ -124,10 +127,12 @@ class _RegisterPageState extends State<RegisterPage> {
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
                         final value = v?.trim() ?? '';
-                        if (value.isEmpty)
+                        if (value.isEmpty) {
                           return 'Электронды поштаны енгізіңіз';
-                        if (!value.contains('@'))
+                        }
+                        if (!value.contains('@')) {
                           return 'Электронды пошта қате';
+                        }
                         return null;
                       },
                     ),
@@ -142,8 +147,9 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
                       validator: (v) {
                         final value = v ?? '';
-                        if (value.length < 6)
+                        if (value.length < 6) {
                           return 'Кемінде 6 таңба болуы керек';
+                        }
                         return null;
                       },
                     ),
@@ -157,8 +163,9 @@ class _RegisterPageState extends State<RegisterPage> {
                         border: OutlineInputBorder(),
                       ),
                       validator: (v) {
-                        if (v != _password.text)
+                        if (v != _password.text) {
                           return 'Құпиясөздер сәйкес емес';
+                        }
                         return null;
                       },
                     ),

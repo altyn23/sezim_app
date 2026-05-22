@@ -174,7 +174,7 @@ class _PsySessionsPageState extends State<PsySessionsPage> {
                                   const SizedBox(height: 2),
                                   Text(
                                     dateTime,
-                                    style: TextStyle(color: Colors.black.withOpacity(0.55)),
+                                    style: TextStyle(color: Colors.black.withValues(alpha: 0.55)),
                                   ),
                                   if (phone.isNotEmpty) ...[
                                     const SizedBox(height: 6),

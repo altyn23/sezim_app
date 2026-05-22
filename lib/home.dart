@@ -6,15 +6,25 @@ import 'low.dart';
 import 'chat.dart';
 import 'profile.dart';
 import 'theme_controller.dart';
+import 'ui/app_chrome.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final int initialTab;
+
+  const HomeScreen({super.key, this.initialTab = 0});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tabIndex = 0;
+  late int _tabIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabIndex = widget.initialTab.clamp(0, 3);
+  }
+
   void _openProfile() {
     try {
       Navigator.of(context, rootNavigator: true).pushNamed('/profile');
@@ -35,20 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openPsychTab() => setState(() => _tabIndex = 3);
 
-  void _openLessons() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const LessonsScreen()),
-    );
-  }
-
-  void _notReady(BuildContext ctx, String name) {
-    ScaffoldMessenger.of(ctx).showSnackBar(
-      SnackBar(
-        content: Text('$name: жақында қосылады'),
-        duration: const Duration(seconds: 1),
-      ),
-    );
-  }
+  void _openLessons() => setState(() => _tabIndex = 1);
 
   @override
   Widget build(BuildContext context) {
@@ -65,13 +62,14 @@ class _HomeScreenState extends State<HomeScreen> {
       const AppointmentScreen(),
     ];
 
-    final cs = Theme.of(context).colorScheme;
+    final titles = ['Sezim', 'Сабақтар', 'Құқық', 'Психолог'];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Sezim',
-          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.3),
+        automaticallyImplyLeading: false,
+        title: Text(
+          titles[_tabIndex],
+          style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0),
         ),
         centerTitle: true,
         actions: [
@@ -96,41 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: tabs[_tabIndex],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: cs.surface,
-          border: Border(
-            top: BorderSide(color: cs.outlineVariant.withOpacity(0.7)),
-          ),
-        ),
-        child: BottomNavigationBar(
-          backgroundColor: cs.surface,
-          elevation: 0,
-          selectedItemColor: cs.primary,
-          unselectedItemColor: cs.onSurface.withOpacity(0.6),
-          currentIndex: _tabIndex,
-          onTap: (i) => setState(() => _tabIndex = i),
-          type: BottomNavigationBarType.fixed,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              label: 'Басты',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.menu_book_outlined),
-              label: 'Сабақтар',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.gavel_outlined),
-              label: 'Құқық',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.psychology_alt_outlined),
-              label: 'Психолог',
-            ),
-          ],
-        ),
-      ),
+      bottomNavigationBar: SezimBottomNav(currentIndex: _tabIndex),
     );
   }
 }
@@ -247,7 +211,10 @@ class _HeaderCard extends StatelessWidget {
                 height: 54,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [cs.primaryContainer, cs.primary.withOpacity(0.85)],
+                    colors: [
+                      cs.primaryContainer,
+                      cs.primary.withValues(alpha: 0.85)
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -267,12 +234,13 @@ class _HeaderCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text('Бүгінге қысқа қолдау және мотивация',
                         style: TextStyle(
-                            color: cs.onSurface.withOpacity(0.7),
+                            color: cs.onSurface.withValues(alpha: 0.7),
                             fontSize: 13)),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: cs.onSurface.withOpacity(0.45))
+              Icon(Icons.chevron_right,
+                  color: cs.onSurface.withValues(alpha: 0.45))
             ],
           ),
         ),
@@ -335,7 +303,7 @@ class _FeatureCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: cs.primaryContainer.withOpacity(0.55),
+                  color: cs.primaryContainer.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(icon, color: cs.primary, size: 24),
@@ -357,7 +325,7 @@ class _FeatureCard extends StatelessWidget {
                     Text(
                       subtitle,
                       style: TextStyle(
-                        color: cs.onSurface.withOpacity(0.7),
+                        color: cs.onSurface.withValues(alpha: 0.7),
                         fontSize: 13,
                         height: 1.25,
                       ),
@@ -368,7 +336,7 @@ class _FeatureCard extends StatelessWidget {
               const SizedBox(width: 8),
               Icon(
                 Icons.chevron_right_rounded,
-                color: cs.onSurface.withOpacity(0.35),
+                color: cs.onSurface.withValues(alpha: 0.35),
                 size: 22,
               ),
             ],
@@ -397,16 +365,17 @@ class _ProfileHint extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              Icon(Icons.person_outline, color: cs.onSurface.withOpacity(0.7)),
+              Icon(Icons.person_outline,
+                  color: cs.onSurface.withValues(alpha: 0.7)),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Жеке кабинетке кіріп, аты-жөніңді, телефонды және қаланы жаңарт.',
-                  style: TextStyle(color: cs.onSurface.withOpacity(0.7)),
+                  style: TextStyle(color: cs.onSurface.withValues(alpha: 0.7)),
                 ),
               ),
               Icon(Icons.chevron_right_rounded,
-                  color: cs.onSurface.withOpacity(0.35)),
+                  color: cs.onSurface.withValues(alpha: 0.35)),
             ],
           ),
         ),

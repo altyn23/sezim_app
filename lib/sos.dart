@@ -104,9 +104,12 @@ class _SosSheetState extends State<_SosSheet> {
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
 
+      if (!mounted) return;
       setState(() {
         _position = pos;
         _locationStatus =
@@ -156,6 +159,8 @@ class _SosSheetState extends State<_SosSheet> {
     setState(() => _sending = true);
 
     final rootCtx = widget.rootContext;
+    final navigator = Navigator.of(context);
+    final rootMessenger = ScaffoldMessenger.of(rootCtx);
 
     try {
       final token = await _storage.read(key: kTokenKey);
@@ -168,7 +173,10 @@ class _SosSheetState extends State<_SosSheet> {
 
       final body = <String, dynamic>{
         'message': messageText,
+        'comment': messageText,
+        'type': 'sos',
         'source': 'sezim_app_mobile',
+        'ts': DateTime.now().toIso8601String(),
         if (_userName != null && _userName!.isNotEmpty) 'userName': _userName,
         if (_userEmail != null && _userEmail!.isNotEmpty)
           'userEmail': _userEmail,
@@ -180,6 +188,7 @@ class _SosSheetState extends State<_SosSheet> {
       if (_position != null) {
         body['lat'] = _position!.latitude;
         body['lng'] = _position!.longitude;
+        body['accuracy'] = _position!.accuracy;
       }
 
       final resp = await http.post(
@@ -191,16 +200,17 @@ class _SosSheetState extends State<_SosSheet> {
         body: jsonEncode(body),
       );
 
-      Navigator.of(context).pop();
+      if (!mounted) return;
+      navigator.pop();
 
       if (resp.statusCode == 200) {
-        ScaffoldMessenger.of(rootCtx).showSnackBar(
+        rootMessenger.showSnackBar(
           const SnackBar(
             content: Text('SOS жіберілді. Жақын арада сізбен байланысады.'),
           ),
         );
       } else {
-        ScaffoldMessenger.of(rootCtx).showSnackBar(
+        rootMessenger.showSnackBar(
           SnackBar(
             content: Text(
               'SOS жіберу кезінде қате болды (${resp.statusCode}). Кейінірек қайталап көріңіз.',
@@ -209,8 +219,9 @@ class _SosSheetState extends State<_SosSheet> {
         );
       }
     } catch (e) {
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(rootCtx).showSnackBar(
+      if (!mounted) return;
+      navigator.pop();
+      rootMessenger.showSnackBar(
         const SnackBar(
           content: Text('Интернет немесе сервер қателігі. SOS жіберілмеді.'),
         ),

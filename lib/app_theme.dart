@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 
 class AppTheme {
   static ThemeData get light {
-    const cs = ColorScheme(
+    final cs = ColorScheme.fromSeed(
+      seedColor: const Color(0xFFA86B7B),
       brightness: Brightness.light,
-      primary: Color(0xFF2563EB),
+      primary: const Color(0xFFA15F70),
       onPrimary: Colors.white,
-      secondary: Color(0xFF0EA5E9),
+      secondary: const Color(0xFF7E6872),
       onSecondary: Colors.white,
-      error: Color(0xFFDC2626),
+      tertiary: const Color(0xFF8A7466),
+      surface: const Color(0xFFFAF4F5),
+      onSurface: const Color(0xFF2D2327),
+      error: const Color(0xFFBA1A1A),
       onError: Colors.white,
-      surface: Color(0xFFF7F8FC),
-      onSurface: Color(0xFF111827),
     );
 
     return ThemeData(
@@ -24,18 +26,17 @@ class AppTheme {
         elevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: Colors.white,
+        color: const Color(0xFFFFFBFC),
         elevation: 1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(8),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: cs.primary,
           foregroundColor: cs.onPrimary,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           minimumSize: const Size.fromHeight(52),
         ),
       ),
@@ -43,24 +44,39 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: cs.primary,
           foregroundColor: cs.onPrimary,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           minimumSize: const Size.fromHeight(50),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: cs.primary,
+          side: BorderSide(color: cs.outlineVariant),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          minimumSize: const Size.fromHeight(50),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: cs.primary),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: cs.surface,
+        selectedItemColor: cs.primary,
+        unselectedItemColor: cs.onSurface.withValues(alpha: 0.58),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: const Color(0xFFFFFBFC),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFFE8DDE1)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFFE8DDE1)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: cs.primary, width: 1.4),
         ),
         contentPadding:
@@ -70,16 +86,18 @@ class AppTheme {
   }
 
   static ThemeData get dark {
-    const cs = ColorScheme(
+    final cs = ColorScheme.fromSeed(
+      seedColor: const Color(0xFFC58A99),
       brightness: Brightness.dark,
-      primary: Color(0xFF60A5FA),
-      onPrimary: Color(0xFF07132B),
-      secondary: Color(0xFF38BDF8),
-      onSecondary: Color(0xFF062432),
-      error: Color(0xFFF87171),
-      onError: Color(0xFF2A0909),
-      surface: Color(0xFF0D111B),
-      onSurface: Color(0xFFE5E7EB),
+      primary: const Color(0xFFE3A7B5),
+      onPrimary: const Color(0xFF4B1F2C),
+      secondary: const Color(0xFFD4BDC5),
+      onSecondary: const Color(0xFF3B2930),
+      tertiary: const Color(0xFFE0BFAE),
+      surface: const Color(0xFF1B1719),
+      onSurface: const Color(0xFFF1E7EA),
+      error: const Color(0xFFFFB4AB),
+      onError: const Color(0xFF690005),
     );
 
     return ThemeData(
@@ -92,18 +110,17 @@ class AppTheme {
         elevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: const Color(0xFF161B26),
+        color: const Color(0xFF241F22),
         elevation: 0.5,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(8),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: cs.primary,
           foregroundColor: cs.onPrimary,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           minimumSize: const Size.fromHeight(52),
         ),
       ),
@@ -111,24 +128,39 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: cs.primary,
           foregroundColor: cs.onPrimary,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           minimumSize: const Size.fromHeight(50),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: cs.primary,
+          side: BorderSide(color: cs.outlineVariant),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          minimumSize: const Size.fromHeight(50),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: cs.primary),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: cs.surface,
+        selectedItemColor: cs.primary,
+        unselectedItemColor: cs.onSurface.withValues(alpha: 0.62),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF161B26),
+        fillColor: const Color(0xFF241F22),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF2D3340)),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFF4A3F44)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF2D3340)),
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFF4A3F44)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: cs.primary, width: 1.4),
         ),
         contentPadding:

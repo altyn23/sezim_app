@@ -4,13 +4,33 @@ import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'api/api_error.dart';
+import 'chat.dart';
 import 'config.dart';
+import 'ui/app_chrome.dart';
+import 'ui/app_toast.dart';
 
 class AppointmentScreen extends StatefulWidget {
   const AppointmentScreen({super.key});
 
   @override
   State<AppointmentScreen> createState() => _AppointmentScreenState();
+}
+
+class _AvailableSlot {
+  final String start;
+  final String end;
+  final String format;
+  final String? isoUtc;
+
+  const _AvailableSlot({
+    required this.start,
+    required this.end,
+    required this.format,
+    this.isoUtc,
+  });
+
+  String get label => end.isEmpty ? start : '$start-$end';
 }
 
 class _AppointmentScreenState extends State<AppointmentScreen> {
@@ -30,7 +50,19 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   String? _psyError;
   List<Map<String, dynamic>> _psychologists = [];
 
-  List<String> availableTimes = const [];
+  List<_AvailableSlot> availableSlots = const [];
+
+  _AvailableSlot? get selectedSlot {
+    final time = selectedTime;
+    if (time == null) return null;
+    for (final slot in availableSlots) {
+      if (slot.start == time &&
+          _formatUiFromApi(slot.format) == selectedFormat) {
+        return slot;
+      }
+    }
+    return null;
+  }
 
   final Map<String, String> _formatKk = const {
     'Онлайн': 'Онлайн',
@@ -56,6 +88,23 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
 
   Future<String> _token() async =>
       (await _storage.read(key: 'auth_token')) ?? '';
+
+  String _formatUiFromApi(String value) {
+    final v = value.toLowerCase().trim();
+    if (v == 'offline' || v == 'офлайн') return 'Офлайн';
+    return 'Онлайн';
+  }
+
+  String _formatApiLabel(String value) {
+    final ui = _formatUiFromApi(value);
+    return _formatKk[ui] ?? ui;
+  }
+
+  IconData _formatIcon(String value) {
+    return _formatUiFromApi(value) == 'Онлайн'
+        ? Icons.videocam_outlined
+        : Icons.location_on_outlined;
+  }
 
   // ✅ загружаем психологов
   Future<void> _loadPsychologists() async {
@@ -106,7 +155,7 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
       }
     } catch (e) {
       setState(() {
-        _psyError = 'Психологтар тізімі қатесі: $e';
+        _psyError = 'Психологтар тізімі қатесі: ${humanizeApiError(e)}';
         _loadingPsychologists = false;
       });
     }
@@ -117,13 +166,13 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
     setState(() {
       _loadingSlots = true;
       selectedTime = null;
-      availableTimes = const [];
+      availableSlots = const [];
     });
 
     final psyId = _psychologistId;
     if (psyId == null || psyId.isEmpty) {
       setState(() {
-        availableTimes = const [];
+        availableSlots = const [];
         _loadingSlots = false;
       });
       return;
@@ -141,25 +190,60 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
 
       if (resA.statusCode == 200) {
         final data = jsonDecode(resA.body);
-        List<String> times;
+        List<_AvailableSlot> slots;
 
-        if (data is Map && data['availableLocal'] is List) {
-          // "dd.MM.yyyy HH:mm" → берём HH:mm
-          times = (data['availableLocal'] as List)
-              .map((e) => e.toString())
-              .map((s) => s.split(' ').last)
+        if (data is Map && data['slots'] is List) {
+          slots = (data['slots'] as List)
+              .whereType<Map>()
+              .map((raw) {
+                final slot = raw.cast<String, dynamic>();
+                return _AvailableSlot(
+                  start: (slot['start'] ?? '').toString(),
+                  end: (slot['end'] ?? '').toString(),
+                  format: (slot['format'] ?? 'online').toString(),
+                  isoUtc: slot['isoUtc']?.toString(),
+                );
+              })
+              .where((slot) => slot.start.isNotEmpty)
+              .toList();
+        } else if (data is Map && data['availableLocal'] is List) {
+          slots = (data['availableLocal'] as List)
+              .map((e) => e.toString().split(' ').last)
+              .map(
+                (time) => _AvailableSlot(
+                  start: time,
+                  end: '',
+                  format: 'online',
+                ),
+              )
               .toList();
         } else if (data is Map && data['times'] is List) {
-          times = (data['times'] as List).map((e) => e.toString()).toList();
+          slots = (data['times'] as List)
+              .map(
+                (e) => _AvailableSlot(
+                  start: e.toString(),
+                  end: '',
+                  format: 'online',
+                ),
+              )
+              .toList();
         } else if (data is List) {
-          times = data.map((e) => e.toString()).toList();
+          slots = data
+              .map(
+                (e) => _AvailableSlot(
+                  start: e.toString(),
+                  end: '',
+                  format: 'online',
+                ),
+              )
+              .toList();
         } else {
-          times = const [];
+          slots = const [];
         }
 
         if (mounted) {
           setState(() {
-            availableTimes = times;
+            availableSlots = slots;
             _loadingSlots = false;
           });
         }
@@ -169,14 +253,14 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
       // fallback (если available не работает)
       if (mounted) {
         setState(() {
-          availableTimes = const [];
+          availableSlots = const [];
           _loadingSlots = false;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          availableTimes = const [];
+          availableSlots = const [];
           _loadingSlots = false;
         });
       }
@@ -202,21 +286,28 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
 
   Future<void> _makeAppointment() async {
     if (_psychologistId == null || _psychologistId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Психологты таңдаңыз')),
+      showAppToast(
+        context,
+        title: 'Психологты таңдаңыз',
+        type: AppToastType.info,
       );
       return;
     }
 
     if (selectedTime == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Уақытты таңдаңыз')),
+      showAppToast(
+        context,
+        title: 'Уақытты таңдаңыз',
+        type: AppToastType.info,
       );
       return;
     }
     if (selectedIssues.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Кемінде бір мәселені таңдаңыз')),
+      showAppToast(
+        context,
+        title: 'Тақырып таңдаңыз',
+        message: 'Кемінде бір мәселені белгілеңіз',
+        type: AppToastType.info,
       );
       return;
     }
@@ -226,20 +317,28 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
     try {
       final authToken = await _token();
       if (authToken.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Авторизация жоқ. Қайта кіріңіз.')),
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Авторизация жоқ',
+          message: 'Қайта кіріңіз',
+          type: AppToastType.error,
         );
         return;
       }
 
       final url = Uri.parse('${AppConfig.apiBaseUrl}/api/appointment');
 
-      final fullDateTimeUtcIso = _buildUtcIso(selectedDate, selectedTime!);
+      final slotBeforeSubmit = selectedSlot;
+      final selectedTimeBeforeSubmit = selectedTime!;
+      final selectedFormatBeforeSubmit = selectedFormat;
+      final fullDateTimeUtcIso =
+          slotBeforeSubmit?.isoUtc ?? _buildUtcIso(selectedDate, selectedTime!);
 
       // ✅ ОБЯЗАТЕЛЬНО psychologist_id
       final body = {
         'date_time': fullDateTimeUtcIso,
-        'format': _normalizeFormat(selectedFormat),
+        'format': _normalizeFormat(selectedFormatBeforeSubmit),
         'issues': selectedIssues.toList(),
         'psychologist_id': _psychologistId,
       };
@@ -253,8 +352,14 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
           .post(url, headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 15));
 
+      if (!mounted) return;
+
       if (res.statusCode == 200 || res.statusCode == 201) {
         await _loadAvailableTimesForDate(selectedDate);
+        setState(() {
+          selectedTime = null;
+          selectedIssues.clear();
+        });
 
         if (!mounted) return;
         final niceDate = DateFormat('dd MMMM yyyy', 'kk').format(selectedDate);
@@ -264,7 +369,7 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
           builder: (context) => AlertDialog(
             title: const Text('Жазылу расталды'),
             content: Text(
-              '${_formatKk[selectedFormat] ?? selectedFormat} кеңес беру $niceDate күні, $selectedTime уақытқа жоспарланды.\n\nЕске салуды алдын ала жібереміз.',
+              '${_formatKk[selectedFormatBeforeSubmit] ?? selectedFormatBeforeSubmit} кеңес беру $niceDate күні, $selectedTimeBeforeSubmit уақытқа жоспарланды.\n\nЕске салуды алдын ала жібереміз.',
             ),
             actions: [
               TextButton(
@@ -275,13 +380,18 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
           ),
         );
       } else if (res.statusCode == 401) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Авторизация жоқ. Қайта кіріңіз.')),
+        showAppToast(
+          context,
+          title: 'Авторизация жоқ',
+          message: 'Қайта кіріңіз',
+          type: AppToastType.error,
         );
       } else if (res.statusCode == 409) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Бұл уақыт бос емес. Басқа уақыт таңдаңыз.')),
+        showAppToast(
+          context,
+          title: 'Бұл уақыт бос емес',
+          message: 'Басқа уақыт таңдаңыз',
+          type: AppToastType.info,
         );
         await _loadAvailableTimesForDate(selectedDate);
       } else {
@@ -289,20 +399,16 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Жазылу кезінде қате: ${e.toString()}')),
+        showAppToast(
+          context,
+          title: 'Жазылу қатесі',
+          message: humanizeApiError(e),
+          type: AppToastType.error,
         );
       }
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
-  }
-
-  String _psyLabel(Map<String, dynamic> p) {
-    final name = (p['name'] ?? '').toString().trim();
-    final phone = (p['phone'] ?? '').toString().trim();
-    if (name.isEmpty) return phone.isEmpty ? 'Психолог' : 'Психолог ($phone)';
-    return phone.isEmpty ? name : '$name ($phone)';
   }
 
   Map<String, dynamic>? get _selectedPsychologist {
@@ -318,8 +424,10 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   void _showPsychologistInfo() {
     final p = _selectedPsychologist;
     if (p == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Алдымен психологты таңдаңыз')),
+      showAppToast(
+        context,
+        title: 'Алдымен психологты таңдаңыз',
+        type: AppToastType.info,
       );
       return;
     }
@@ -357,7 +465,7 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
                   children: [
                     CircleAvatar(
                       radius: 28,
-                      backgroundColor: cs.primary.withOpacity(0.12),
+                      backgroundColor: cs.primary.withValues(alpha: 0.12),
                       backgroundImage:
                           avatar.isNotEmpty ? NetworkImage(avatar) : null,
                       child: avatar.isEmpty
@@ -375,7 +483,7 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
                           const SizedBox(height: 4),
                           Text(specialty,
                               style: TextStyle(
-                                  color: cs.onSurface.withOpacity(0.72))),
+                                  color: cs.onSurface.withValues(alpha: 0.72))),
                         ],
                       ),
                     ),
@@ -395,7 +503,8 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
                 const SizedBox(height: 6),
                 Text(about,
                     style: TextStyle(
-                        color: cs.onSurface.withOpacity(0.8), height: 1.35)),
+                        color: cs.onSurface.withValues(alpha: 0.8),
+                        height: 1.35)),
               ],
             ),
           ),
@@ -408,271 +517,427 @@ class _AppointmentScreenState extends State<AppointmentScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    final formats = const ['Онлайн', 'Офлайн'];
     final issues = _issueKk.keys.toList();
+    final currentSlot = selectedSlot;
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: Stack(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.9, -0.9),
-                    radius: 1.1,
-                    colors: [
-                      cs.primary.withOpacity(0.18),
-                      cs.surface.withOpacity(0.0),
-                    ],
+          Text('Психологқа жазылу', style: sezimTitleStyle(context, size: 24)),
+          const SizedBox(height: 6),
+          Text(
+            'Маманды таңдаңыз, бос уақытты белгілеңіз және кеңес форматын растаңыз.',
+            style: TextStyle(
+              color: cs.onSurface.withValues(alpha: 0.68),
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ChatScreen()),
                   ),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Чаттар'),
                 ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _loadPsychologists,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Жаңарту'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const _PsySectionTitle(
+            icon: Icons.psychology_alt_outlined,
+            title: 'Маман таңдаңыз',
+          ),
+          if (_loadingPsychologists)
+            const _PsyLoadingCard(text: 'Психологтар жүктелуде...')
+          else if (_psyError != null)
+            _PsyInfoCard(
+              icon: Icons.error_outline,
+              text: _psyError!,
+              actionText: 'Қайталау',
+              onAction: _loadPsychologists,
+            )
+          else if (_psychologists.isEmpty)
+            const _PsyInfoCard(
+              icon: Icons.person_off_outlined,
+              text: 'Әзірге психологтар жоқ',
+            )
+          else
+            SizedBox(
+              height: 154,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _psychologists.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final p = _psychologists[index];
+                  final id = (p['_id'] ?? p['id']).toString();
+                  return _PsychologistCard(
+                    data: p,
+                    selected: id == _psychologistId,
+                    onTap: () async {
+                      setState(() => _psychologistId = id);
+                      await _loadAvailableTimesForDate(selectedDate);
+                    },
+                    onInfo: () {
+                      setState(() => _psychologistId = id);
+                      _showPsychologistInfo();
+                    },
+                  );
+                },
+              ),
+            ),
+          const SizedBox(height: 18),
+          const _PsySectionTitle(
+            icon: Icons.calendar_month_outlined,
+            title: 'Күн таңдаңыз',
+          ),
+          _PsyPanel(
+            child: CalendarDatePicker(
+              initialDate: selectedDate,
+              firstDate: DateTime.now(),
+              lastDate: DateTime.now().add(const Duration(days: 30)),
+              onDateChanged: (date) {
+                setState(() => selectedDate = date);
+                _loadAvailableTimesForDate(date);
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          const _PsySectionTitle(
+            icon: Icons.schedule_outlined,
+            title: 'Бос уақыт',
+          ),
+          if (_loadingSlots)
+            const _PsyLoadingCard(text: 'Бос уақыт тексерілуде...')
+          else if (_psychologistId == null)
+            const _PsyInfoCard(
+              icon: Icons.touch_app_outlined,
+              text: 'Алдымен психологты таңдаңыз.',
+            )
+          else if (availableSlots.isEmpty)
+            const _PsyInfoCard(
+              icon: Icons.event_busy_outlined,
+              text: 'Бұл күнге бос уақыт жоқ. Басқа күн таңдаңыз.',
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: availableSlots.map((slot) {
+                final slotFormat = _formatUiFromApi(slot.format);
+                final isSelected =
+                    selectedTime == slot.start && selectedFormat == slotFormat;
+                return ChoiceChip(
+                  label:
+                      Text('${slot.label} · ${_formatApiLabel(slot.format)}'),
+                  avatar: Icon(_formatIcon(slot.format), size: 18),
+                  selected: isSelected,
+                  onSelected: (_) {
+                    setState(() {
+                      selectedTime = slot.start;
+                      selectedFormat = slotFormat;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          const SizedBox(height: 18),
+          const _PsySectionTitle(
+            icon: Icons.video_camera_front_outlined,
+            title: 'Кеңес беру форматы',
+          ),
+          _PsyInfoCard(
+            icon: currentSlot == null
+                ? Icons.touch_app_outlined
+                : _formatIcon(currentSlot.format),
+            text: currentSlot == null
+                ? 'Формат бос уақытпен бірге таңдалады.'
+                : '${currentSlot.label} уақытына ${_formatApiLabel(currentSlot.format).toLowerCase()} кеңес қолжетімді.',
+          ),
+          const SizedBox(height: 18),
+          const _PsySectionTitle(
+            icon: Icons.favorite_border,
+            title: 'Не мазалайды?',
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: issues.map((issueKey) {
+              final isSelected = selectedIssues.contains(issueKey);
+              return FilterChip(
+                label: Text(_issueKk[issueKey] ?? issueKey),
+                selected: isSelected,
+                onSelected: (selected) {
+                  setState(() {
+                    if (selected) {
+                      selectedIssues.add(issueKey);
+                    } else {
+                      selectedIssues.remove(issueKey);
+                    }
+                  });
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _isSending ? null : _makeAppointment,
+            icon: _isSending
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check_circle_outline),
+            label: Text(_isSending ? 'Жіберілуде...' : 'Жазылу'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 54),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
           ),
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        ],
+      ),
+    );
+  }
+}
+
+class _PsySectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+
+  const _PsySectionTitle({
+    required this.icon,
+    required this.title,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: cs.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: TextStyle(
+              color: cs.onSurface,
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PsyPanel extends StatelessWidget {
+  final Widget child;
+
+  const _PsyPanel({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.55)),
+      ),
+      padding: const EdgeInsets.all(8),
+      child: child,
+    );
+  }
+}
+
+class _PsyLoadingCard extends StatelessWidget {
+  final String text;
+
+  const _PsyLoadingCard({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return _PsyPanel(
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 12),
+          Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PsyInfoCard extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final String? actionText;
+  final VoidCallback? onAction;
+
+  const _PsyInfoCard({
+    required this.icon,
+    required this.text,
+    this.actionText,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return _PsyPanel(
+      child: Row(
+        children: [
+          Icon(icon, color: cs.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.78),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (actionText != null && onAction != null)
+            TextButton(onPressed: onAction, child: Text(actionText!)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PsychologistCard extends StatelessWidget {
+  final Map<String, dynamic> data;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onInfo;
+
+  const _PsychologistCard({
+    required this.data,
+    required this.selected,
+    required this.onTap,
+    required this.onInfo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final name = (data['name'] ?? 'Психолог').toString();
+    final specialty = (data['specialty'] ?? 'Психологиялық кеңес').toString();
+    final city = (data['city'] ?? 'Қала көрсетілмеген').toString();
+    final avatar = (data['avatarUrl'] ?? '').toString();
+    final years = (data['experienceYears'] ?? 0).toString();
+
+    return SizedBox(
+      width: 246,
+      child: Material(
+        color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: selected
+                    ? cs.primary.withValues(alpha: 0.7)
+                    : cs.outlineVariant.withValues(alpha: 0.55),
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 10),
-                if (Navigator.canPop(context))
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back_ios_new),
-                  ),
-                Text('Психологқа жазылу',
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: cs.onSurface)),
-                const SizedBox(height: 6),
-                Text(
-                    'Психологты, күнді, уақытты және кеңес беру форматын таңдаңыз.',
-                    style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
-                const SizedBox(height: 14),
-
-                // ✅ Психолог таңдау
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(18),
-                    border:
-                        Border.all(color: cs.outlineVariant.withOpacity(0.55)),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: _loadingPsychologists
-                      ? Row(
-                          children: [
-                            CircularProgressIndicator(color: cs.primary),
-                            const SizedBox(width: 12),
-                            const Text('Психологтар жүктелуде...'),
-                          ],
-                        )
-                      : (_psyError != null)
-                          ? Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _psyError!,
-                                    style: const TextStyle(color: Colors.red),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  onPressed: _loadPsychologists,
-                                  icon: const Icon(Icons.refresh),
-                                )
-                              ],
-                            )
-                          : DropdownButtonFormField<String>(
-                              value: _psychologistId,
-                              decoration: const InputDecoration(
-                                labelText: 'Психолог',
-                                border: OutlineInputBorder(),
-                              ),
-                              items: _psychologists.map((p) {
-                                final id = (p['_id'] ?? p['id']).toString();
-                                return DropdownMenuItem(
-                                  value: id,
-                                  child: Text(_psyLabel(p)),
-                                );
-                              }).toList(),
-                              onChanged: (v) async {
-                                setState(() => _psychologistId = v);
-                                await _loadAvailableTimesForDate(selectedDate);
-                              },
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: cs.primary.withValues(alpha: 0.12),
+                      backgroundImage:
+                          avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                      child: avatar.isEmpty
+                          ? Icon(Icons.person, color: cs.primary)
+                          : null,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
                             ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$city • $years жыл',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: cs.onSurface.withValues(alpha: 0.62),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _showPsychologistInfo,
-                    icon: const Icon(Icons.badge_outlined),
-                    label: const Text('Психолог туралы ақпарат'),
+                Text(
+                  specialty,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.78),
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-
-                const SizedBox(height: 16),
-
-                Container(
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(18),
-                    border:
-                        Border.all(color: cs.outlineVariant.withOpacity(0.55)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: CalendarDatePicker(
-                      initialDate: selectedDate,
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime.now().add(const Duration(days: 30)),
-                      onDateChanged: (date) {
-                        setState(() => selectedDate = date);
-                        _loadAvailableTimesForDate(date);
-                      },
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                Text('Бос уақыт',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface)),
-                const SizedBox(height: 8),
-
-                if (_loadingSlots)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: CircularProgressIndicator(color: cs.primary),
-                    ),
-                  )
-                else if (_psychologistId == null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                          color: cs.outlineVariant.withOpacity(0.55)),
-                    ),
-                    child: Text('Алдымен психологты таңдаңыз.',
-                        style:
-                            TextStyle(color: cs.onSurface.withOpacity(0.75))),
-                  )
-                else if (availableTimes.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                          color: cs.outlineVariant.withOpacity(0.55)),
-                    ),
-                    child: Text(
-                        'Бұл күнге бос уақыт қалмады. Басқа күн таңдаңыз.',
-                        style:
-                            TextStyle(color: cs.onSurface.withOpacity(0.75))),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: availableTimes.map((time) {
-                      final isSelected = selectedTime == time;
-                      return ChoiceChip(
-                        label: Text(time),
-                        selected: isSelected,
-                        onSelected: (_) => setState(() => selectedTime = time),
-                      );
-                    }).toList(),
-                  ),
-
-                const SizedBox(height: 16),
-
-                Text('Кеңес беру форматы',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: formats.map((format) {
-                    final isSelected = selectedFormat == format;
-                    return ChoiceChip(
-                      label: Text(_formatKk[format] ?? format),
-                      selected: isSelected,
-                      onSelected: (_) =>
-                          setState(() => selectedFormat = format),
-                    );
-                  }).toList(),
-                ),
-
-                const SizedBox(height: 16),
-
-                Text('Не мазалайды?',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurface)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: issues.map((issueKey) {
-                    final isSelected = selectedIssues.contains(issueKey);
-                    return FilterChip(
-                      label: Text(_issueKk[issueKey] ?? issueKey),
-                      selected: isSelected,
-                      onSelected: (selected) {
-                        setState(() {
-                          if (selected) {
-                            selectedIssues.add(issueKey);
-                          } else {
-                            selectedIssues.remove(issueKey);
-                          }
-                        });
-                      },
-                    );
-                  }).toList(),
-                ),
-
-                const SizedBox(height: 24),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _isSending ? null : _makeAppointment,
-                    icon: _isSending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.check),
-                    label: Text(_isSending ? 'Жіберілуде...' : 'Жазылу'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 18, vertical: 16),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                    ),
+                const Spacer(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: onInfo,
+                    icon: const Icon(Icons.info_outline, size: 18),
+                    label: const Text('Ақпарат'),
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

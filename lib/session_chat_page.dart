@@ -8,6 +8,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
+import 'ui/app_chrome.dart';
 
 class SessionChatPage extends StatefulWidget {
   final String appointmentId;
@@ -267,10 +268,13 @@ class _SessionChatPageState extends State<SessionChatPage> {
   @override
   Widget build(BuildContext context) {
     final isPsy = _role == 'psychologist' || _role == 'admin';
+    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        leading: sezimBackButton(context),
+        title: Text(widget.title, style: sezimTitleStyle(context)),
+        centerTitle: true,
         actions: [
           if (isPsy)
             IconButton(
@@ -297,7 +301,7 @@ class _SessionChatPageState extends State<SessionChatPage> {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
-                        color: Colors.black.withOpacity(0.05),
+                        color: cs.surfaceContainerHighest,
                       ),
                       child: Row(
                         children: [
@@ -340,13 +344,13 @@ class _SessionChatPageState extends State<SessionChatPage> {
                               horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
                             color:
-                                mine ? const Color(0xFF6C56D9) : Colors.white,
+                                mine ? cs.primary : cs.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             text,
                             style: TextStyle(
-                                color: mine ? Colors.white : Colors.black87),
+                                color: mine ? cs.onPrimary : cs.onSurface),
                           ),
                         ),
                       );

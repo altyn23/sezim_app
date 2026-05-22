@@ -6,7 +6,7 @@ import auth from "../middleware/auth.js";
 
 const router = express.Router();
 
-const TZ = "Asia/Qyzylorda";
+const TZ = process.env.APP_TIME_ZONE || "Asia/Almaty";
 const STEP_MIN = 60;
 
 function isObjectIdLike(v) {
@@ -72,7 +72,10 @@ function buildSlotsFromAvailability(dateStr, blocks) {
         slots.push({
           isoUtc: local.toUTC().toISO({ suppressMilliseconds: false }),
           hm,
+          endHm: minutesToHm(m + STEP_MIN),
           format: block.format || "online",
+          blockStart: block.start,
+          blockEnd: block.end,
         });
       }
     }
@@ -267,14 +270,27 @@ router.get("/available", async (req, res) => {
         DateTime.fromISO(s.isoUtc, { zone: "utc" }).setZone(TZ).toFormat("dd.LL.yyyy HH:mm")
       ),
       times: availableSlots.map((s) => s.hm),
+      slots: availableSlots.map((s) => ({
+        isoUtc: s.isoUtc,
+        start: s.hm,
+        end: s.endHm,
+        format: s.format,
+        blockStart: s.blockStart,
+        blockEnd: s.blockEnd,
+        label: `${s.hm}-${s.endHm}`,
+      })),
     });
   } catch (e) {
     res.status(500).json({ message: "Server error", error: e.message });
   }
 });
 
-router.get("/", async (req, res) => {
+router.get("/", auth, async (req, res) => {
   try {
+    if (req.user?.role !== "admin") {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
     const date = String(req.query.date || "").trim();
     const psychologistId = String(req.query.psychologistId || "").trim();
 

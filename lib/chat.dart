@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
 import 'session_chat_page.dart';
+import 'ui/app_chrome.dart';
 
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key});
@@ -14,7 +16,11 @@ class ChatScreen extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Чаттар')),
+      appBar: AppBar(
+        leading: sezimBackButton(context),
+        title: Text('Чаттар', style: sezimTitleStyle(context)),
+        centerTitle: true,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -72,7 +78,7 @@ class _ChatTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: cs.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: cs.outlineVariant.withOpacity(0.6)),
+          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
         ),
         child: Row(
           children: [
@@ -80,7 +86,7 @@ class _ChatTile extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
+                color: color.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(icon, color: color),
@@ -95,7 +101,8 @@ class _ChatTile extends StatelessWidget {
                           fontWeight: FontWeight.w800, fontSize: 16)),
                   const SizedBox(height: 4),
                   Text(subtitle,
-                      style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
+                      style: TextStyle(
+                          color: cs.onSurface.withValues(alpha: 0.7))),
                 ],
               ),
             ),
@@ -122,21 +129,85 @@ class _AiChatPage extends StatefulWidget {
 }
 
 class _AiChatPageState extends State<_AiChatPage> {
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   final TextEditingController _controller = TextEditingController();
   final List<_AiChatMessage> _messages = [];
+  bool _loadingHistory = true;
   bool _sending = false;
 
   @override
   void initState() {
     super.initState();
-    _messages.add(
-      _AiChatMessage(
-        isUser: false,
-        text: 'Сәлем! Мен Sezim AI көмекшісімін 💜\n'
-            'Мұнда сен өз жағдайың туралы айтып, қолдау мен бағыт сұрай аласың.\n'
-            'Мен дәрігер мен адвокаттың орнын баспаймын, бірақ ақпаратпен және идеяммен көмектесемін.',
-      ),
+    _loadHistory();
+  }
+
+  _AiChatMessage _welcomeMessage() {
+    return _AiChatMessage(
+      isUser: false,
+      text: 'Сәлем! Мен Sezim AI көмекшісімін 💜\n'
+          'Мұнда сен өз жағдайың туралы айтып, қолдау мен бағыт сұрай аласың.\n'
+          'Мен дәрігер мен адвокаттың орнын баспаймын, бірақ ақпаратпен және идеяммен көмектесемін.',
     );
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final token = await _storage.read(key: 'auth_token');
+      if (token == null || token.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _messages
+            ..clear()
+            ..add(_welcomeMessage());
+          _loadingHistory = false;
+        });
+        return;
+      }
+
+      final response = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/ai/chat'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 12));
+
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final raw = data is Map && data['items'] is List
+            ? data['items'] as List
+            : <dynamic>[];
+        final loaded = <_AiChatMessage>[];
+        for (final item in raw) {
+          if (item is! Map) continue;
+          final text = (item['text'] ?? '').toString().trim();
+          if (text.isEmpty) continue;
+          loaded.add(_AiChatMessage(
+            text: text,
+            isUser: (item['role'] ?? '').toString() == 'user',
+          ));
+        }
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(loaded.isEmpty ? [_welcomeMessage()] : loaded);
+          _loadingHistory = false;
+        });
+      } else {
+        setState(() {
+          _messages
+            ..clear()
+            ..add(_welcomeMessage());
+          _loadingHistory = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _messages
+          ..clear()
+          ..add(_welcomeMessage());
+        _loadingHistory = false;
+      });
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -150,16 +221,36 @@ class _AiChatPageState extends State<_AiChatPage> {
     });
 
     try {
+      final token = await _storage.read(key: 'auth_token');
+      if (token == null || token.isEmpty) {
+        setState(() {
+          _messages.add(
+            _AiChatMessage(
+              text: 'Алдымен аккаунтқа кіріңіз.',
+              isUser: false,
+            ),
+          );
+          _sending = false;
+        });
+        return;
+      }
+
       final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/ai/chat');
 
       final response = await http.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({'message': text}),
       );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = response.body.isNotEmpty
+          ? jsonDecode(response.body) as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      if (response.statusCode == 200 || data['reply'] is String) {
         final reply = (data['reply'] ??
             data['answer'] ??
             data['message'] ??
@@ -203,35 +294,38 @@ class _AiChatPageState extends State<_AiChatPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
+      backgroundColor: cs.surface,
       appBar: AppBar(
-        title: const Text('Sezim AI',
-            style: TextStyle(fontWeight: FontWeight.w700)),
+        leading: sezimBackButton(context),
+        title: Text('Sezim AI', style: sezimTitleStyle(context)),
         centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
+        backgroundColor: cs.surface,
+        foregroundColor: cs.onSurface,
         elevation: 0,
       ),
       body: Column(
         children: [
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-              reverse: true,
-              itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                final msg = _messages[_messages.length - 1 - index];
-                return _AiChatBubble(message: msg);
-              },
-            ),
+            child: _loadingHistory
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    reverse: true,
+                    itemCount: _messages.length,
+                    itemBuilder: (context, index) {
+                      final msg = _messages[_messages.length - 1 - index];
+                      return _AiChatBubble(message: msg);
+                    },
+                  ),
           ),
           const Divider(height: 1),
           SafeArea(
             top: false,
             child: Container(
-              color: Colors.white,
+              color: cs.surfaceContainerLowest,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
                 children: [
@@ -254,8 +348,7 @@ class _AiChatPageState extends State<_AiChatPage> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : Icon(Icons.send,
-                            color: theme.colorScheme.primary, size: 22),
+                        : Icon(Icons.send, color: cs.primary, size: 22),
                   ),
                 ],
               ),
@@ -275,8 +368,9 @@ class _AiChatBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final isUser = message.isUser;
     final align = isUser ? Alignment.centerRight : Alignment.centerLeft;
-    final bgColor = isUser ? const Color(0xFF6C56D9) : Colors.white;
-    final textColor = isUser ? Colors.white : Colors.black87;
+    final cs = Theme.of(context).colorScheme;
+    final bgColor = isUser ? cs.primary : cs.surfaceContainerLowest;
+    final textColor = isUser ? cs.onPrimary : cs.onSurface;
 
     return Align(
       alignment: align,
@@ -297,7 +391,7 @@ class _AiChatBubble extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 6,
                 offset: const Offset(0, 3))
           ],
@@ -467,8 +561,7 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
     if (token == null || token.isEmpty) return;
 
     final res = await http.post(
-      Uri.parse(
-          '${AppConfig.apiBaseUrl}/api/session-chat/$appointmentId/jitsi'),
+      Uri.parse('${AppConfig.apiBaseUrl}/api/appointment/$appointmentId/jitsi'),
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -478,18 +571,10 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       final link = (data['jitsiLink'] ?? '') as String;
 
-      showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Jitsi дайын ✅'),
-          content: Text(link),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('ОК'))
-          ],
-        ),
-      );
+      final uri = Uri.tryParse(link);
+      if (uri != null) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Jitsi қатесі: ${res.statusCode}')),
@@ -506,12 +591,18 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
   @override
   Widget build(BuildContext context) {
     if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
 
     if (error != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Психологпен чат')),
+        appBar: AppBar(
+          leading: sezimBackButton(context),
+          title: Text('Психологпен чат', style: sezimTitleStyle(context)),
+          centerTitle: true,
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -531,7 +622,9 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Психологпен чат'),
+        leading: sezimBackButton(context),
+        title: Text('Психологпен чат', style: sezimTitleStyle(context)),
+        centerTitle: true,
         actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))],
       ),
       body: items.isEmpty
@@ -544,9 +637,6 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
                 final userName = _roleBasedName(a);
 
                 final dt = _niceDate((a['dateTime'] ?? '').toString());
-                final isPsy = _role == 'psychologist' || _role == 'admin';
-                final canCreateJitsi = isPsy;
-
                 return Card(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: ListTile(
@@ -578,12 +668,11 @@ class _PsySessionsPageState extends State<_PsySessionsPage> {
                             ),
                           ),
                         ),
-                        if (canCreateJitsi)
-                          IconButton(
-                            tooltip: 'Jitsi құру',
-                            icon: const Icon(Icons.video_call),
-                            onPressed: () => _createJitsi(id),
-                          ),
+                        IconButton(
+                          tooltip: 'Видео кездесу',
+                          icon: const Icon(Icons.video_call),
+                          onPressed: () => _createJitsi(id),
+                        ),
                       ],
                     ),
                   ),

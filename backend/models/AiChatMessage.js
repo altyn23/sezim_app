@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-
 const aiChatMessageSchema = new mongoose.Schema(
   {
     userId: {
@@ -18,5 +17,4 @@ const aiChatMessageSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
 export default mongoose.model("AiChatMessage", aiChatMessageSchema);

@@ -221,7 +221,7 @@ class _PsyAppointmentsPageState extends State<PsyAppointmentsPage> {
                                   Text(
                                     dt,
                                     style: TextStyle(
-                                        color: Colors.black.withOpacity(0.62)),
+                                        color: Colors.black.withValues(alpha: 0.62)),
                                   ),
                                 ],
                               ),

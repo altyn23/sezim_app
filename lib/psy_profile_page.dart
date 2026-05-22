@@ -1,38 +1,321 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
 
-class PsyProfilePage extends StatelessWidget {
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import 'config.dart';
+
+class PsyProfilePage extends StatefulWidget {
   const PsyProfilePage({super.key});
 
   @override
+  State<PsyProfilePage> createState() => _PsyProfilePageState();
+}
+
+class _PsyProfilePageState extends State<PsyProfilePage> {
+  final _storage = const FlutterSecureStorage();
+
+  bool _loading = true;
+  bool _saving = false;
+  String? _token;
+
+  String _name = 'Психолог';
+  String _email = '';
+  String _city = '';
+  String _specialty = '';
+  int _experienceYears = 0;
+  String _about = '';
+  List<String> _certificates = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() => _loading = true);
+    try {
+      _token = await _storage.read(key: 'auth_token');
+      if (_token == null || _token!.isEmpty) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+
+      final res = await http.get(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/user/me'),
+        headers: {'Authorization': 'Bearer $_token'},
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        if (!mounted) return;
+        setState(() {
+          _name = (data['name'] ?? '').toString().trim().isEmpty
+              ? 'Психолог'
+              : data['name'].toString().trim();
+          _email = (data['email'] ?? '').toString();
+          _city = (data['city'] ?? '').toString();
+          _specialty = (data['specialty'] ?? '').toString();
+          _experienceYears =
+              int.tryParse('${data['experienceYears'] ?? 0}') ?? 0;
+          _about = (data['about'] ?? '').toString();
+          _certificates = ((data['certificates'] as List?) ?? [])
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          _loading = false;
+        });
+      } else {
+        if (mounted) {
+          setState(() => _loading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Профиль жүктелмеді: ${res.statusCode}')),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Серверге қосылу қатесі')),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveProfile({
+    required String name,
+    required String city,
+    required String specialty,
+    required int experienceYears,
+    required String about,
+    required List<String> certificates,
+  }) async {
+    if (_token == null || _token!.isEmpty) return;
+
+    setState(() => _saving = true);
+    try {
+      final res = await http.patch(
+        Uri.parse('${AppConfig.apiBaseUrl}/api/user/me'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_token',
+        },
+        body: jsonEncode({
+          'name': name,
+          'city': city,
+          'specialty': specialty,
+          'experienceYears': experienceYears,
+          'about': about,
+          'certificates': certificates,
+        }),
+      );
+
+      if (res.statusCode == 200) {
+        if (!mounted) return;
+        setState(() {
+          _name = name;
+          _city = city;
+          _specialty = specialty;
+          _experienceYears = experienceYears;
+          _about = about;
+          _certificates = certificates;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Профиль сақталды ✅')),
+        );
+      } else {
+        String msg = 'Сақтау қатесі';
+        try {
+          final m = jsonDecode(res.body) as Map<String, dynamic>;
+          msg = m['message']?.toString() ?? msg;
+        } catch (_) {}
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(msg)));
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Серверге қосылу қатесі')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openEditProfile() async {
+    final nameC = TextEditingController(text: _name);
+    final cityC = TextEditingController(text: _city);
+    final specialtyC = TextEditingController(text: _specialty);
+    final yearsC = TextEditingController(text: _experienceYears.toString());
+    final aboutC = TextEditingController(text: _about);
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 12,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Профильді өңдеу',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            _Field(controller: nameC, label: 'Аты-жөні'),
+            _Field(controller: cityC, label: 'Қала'),
+            _Field(controller: specialtyC, label: 'Мамандық/бағыт'),
+            _Field(
+              controller: yearsC,
+              label: 'Тәжірибе (жыл)',
+              keyboard: TextInputType.number,
+            ),
+            _Field(
+                controller: aboutC,
+                label: 'Өзі туралы',
+                minLines: 3,
+                maxLines: 5),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Сақтау'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      await _saveProfile(
+        name: nameC.text.trim().isEmpty ? 'Психолог' : nameC.text.trim(),
+        city: cityC.text.trim(),
+        specialty: specialtyC.text.trim(),
+        experienceYears: int.tryParse(yearsC.text.trim()) ?? 0,
+        about: aboutC.text.trim(),
+        certificates: _certificates,
+      );
+    }
+  }
+
+  Future<void> _openCertificatesEditor() async {
+    final certs = List<String>.from(_certificates);
+    final inputC = TextEditingController();
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setLocal) {
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Сертификаттар',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: inputC,
+                        decoration: const InputDecoration(
+                          labelText: 'Сертификат атауы',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: () {
+                        final v = inputC.text.trim();
+                        if (v.isEmpty) return;
+                        setLocal(() {
+                          certs.add(v);
+                          inputC.clear();
+                        });
+                      },
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (certs.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Text('Сертификаттар әлі жоқ'),
+                  ),
+                ...certs.asMap().entries.map(
+                      (e) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.workspace_premium),
+                        title: Text(e.value),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () =>
+                              setLocal(() => certs.removeAt(e.key)),
+                        ),
+                      ),
+                    ),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Сақтау'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (ok == true) {
+      await _saveProfile(
+        name: _name,
+        city: _city,
+        specialty: _specialty,
+        experienceYears: _experienceYears,
+        about: _about,
+        certificates: certs,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Временно мок-данные (потом подцепим API)
-    const name = "Айгерім Нұрланқызы";
-    const city = "Астана";
-    const specialty = "Психолог • Отбасы терапиясы";
-    const experienceYears = 6;
-    const verified = true;
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
-    const rating = 4.8;
-    const reviewsCount = 126;
-
-    final certificates = const [
-      "CBT (Когнитивті мінез-құлық терапиясы) сертификаты",
-      "Отбасылық терапия курсы (2024)",
-      "Психологиялық кеңес беру (Advanced)",
-    ];
-
-    final reviews = const [
-      _Review(
-          author: "Айдана",
-          stars: 5,
-          text: "Өте кәсіби. Сабырлы, нақты бағыт береді."),
-      _Review(
-          author: "Жанерке",
-          stars: 4,
-          text: "Маған көмектесті, жақсы тыңдайды."),
-      _Review(
-          author: "Аружан", stars: 5, text: "Сеанс өте пайдалы болды, рахмет!"),
-    ];
+    final rating = (_certificates.isEmpty ? 4.5 : 4.8);
+    final reviewsCount = _certificates.length * 12;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
@@ -40,52 +323,81 @@ class PsyProfilePage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _ProfileHeaderCard(
-            name: name,
-            city: city,
-            specialty: specialty,
-            experienceYears: experienceYears,
-            verified: verified,
+            name: _name,
+            city: _city.isEmpty ? 'Қала көрсетілмеген' : _city,
+            specialty: _specialty.isEmpty ? 'Психолог' : _specialty,
+            experienceYears: _experienceYears,
+            verified: true,
             rating: rating,
             reviewsCount: reviewsCount,
+            email: _email,
           ),
           const SizedBox(height: 14),
           _SectionTitle(
-            title: "Сертификаттар",
-            subtitle: "Клиент сенімі үшін сертификаттар міндетті",
-            actionText: "Қосу",
-            onAction: () {
-              // TODO: сертификат upload/добавление
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text("Сертификат қосу (әзірге макет)")),
-              );
-            },
+            title: 'Сертификаттар',
+            subtitle: 'Клиент сенімі үшін сертификаттар міндетті',
+            actionText: 'Өңдеу',
+            onAction: _saving ? null : _openCertificatesEditor,
           ),
           const SizedBox(height: 10),
-          ...certificates.map((c) => _ChipCard(text: c)),
+          if (_certificates.isEmpty)
+            const _ChipCard(text: 'Сертификат әлі қосылмаған')
+          else
+            ..._certificates.map((c) => _ChipCard(text: c)),
           const SizedBox(height: 18),
           _SectionTitle(
-            title: "Профиль сапасы",
-            subtitle: "Админ психологтың сенімділігін осы бойынша бағалайды",
-            actionText: "Өңдеу",
-            onAction: () {
-              // TODO: edit profile
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text("Профильді өңдеу (әзірге макет)")),
-              );
-            },
+            title: 'Профиль сапасы',
+            subtitle: 'Клиенттер көретін ақпарат',
+            actionText: 'Өңдеу',
+            onAction: _saving ? null : _openEditProfile,
           ),
           const SizedBox(height: 10),
-          const _QualityChecklist(),
+          _QualityChecklist(
+            about: _about,
+            certificatesCount: _certificates.length,
+            specialty: _specialty,
+            experienceYears: _experienceYears,
+          ),
           const SizedBox(height: 18),
-          _SectionTitle(
-            title: "Пікірлер мен рейтинг",
-            subtitle: "Клиенттер бағасы (админ сапаны бақылайды)",
-          ),
-          const SizedBox(height: 10),
           _RatingSummary(rating: rating, reviewsCount: reviewsCount),
-          const SizedBox(height: 10),
-          ...reviews.map((r) => _ReviewCard(review: r)),
+          if (_saving) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 3),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _Field extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final TextInputType? keyboard;
+  final int minLines;
+  final int maxLines;
+
+  const _Field({
+    required this.controller,
+    required this.label,
+    this.keyboard,
+    this.minLines = 1,
+    this.maxLines = 1,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboard,
+        minLines: minLines,
+        maxLines: maxLines,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
       ),
     );
   }
@@ -99,6 +411,7 @@ class _ProfileHeaderCard extends StatelessWidget {
   final bool verified;
   final double rating;
   final int reviewsCount;
+  final String email;
 
   const _ProfileHeaderCard({
     required this.name,
@@ -108,29 +421,22 @@ class _ProfileHeaderCard extends StatelessWidget {
     required this.verified,
     required this.rating,
     required this.reviewsCount,
+    required this.email,
   });
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
+        borderRadius: BorderRadius.circular(8),
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF2F6BFF),
-            Color(0xFF7A5CFF),
-          ],
+          colors: [cs.primary, cs.secondary],
         ),
-        boxShadow: const [
-          BoxShadow(
-            blurRadius: 22,
-            offset: Offset(0, 12),
-            color: Color(0x22000000),
-          ),
-        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,10 +453,9 @@ class _ProfileHeaderCard extends StatelessWidget {
                       child: Text(
                         name,
                         style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800),
                       ),
                     ),
                     if (verified)
@@ -158,37 +463,31 @@ class _ProfileHeaderCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  specialty,
-                  style:
-                      const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
-                ),
+                Text(specialty,
+                    style: const TextStyle(
+                        color: Color(0xFFE9E9FF), fontSize: 13)),
                 const SizedBox(height: 6),
                 Text(
-                  "$city • Тәжірибе: $experienceYears жыл",
+                  '$city • Тәжірибе: $experienceYears жыл',
                   style:
                       const TextStyle(color: Color(0xFFE9E9FF), fontSize: 13),
                 ),
+                const SizedBox(height: 4),
+                Text(email,
+                    style: const TextStyle(
+                        color: Color(0xFFD9DEFF), fontSize: 12)),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     _MiniStat(
-                      title: "Рейтинг",
-                      value: rating.toStringAsFixed(1),
-                      icon: Icons.star,
-                    ),
+                        title: 'Рейтинг',
+                        value: rating.toStringAsFixed(1),
+                        icon: Icons.star),
                     const SizedBox(width: 10),
                     _MiniStat(
-                      title: "Пікір",
-                      value: reviewsCount.toString(),
-                      icon: Icons.chat_bubble_outline,
-                    ),
-                    const SizedBox(width: 10),
-                    _MiniStat(
-                      title: "Статус",
-                      value: verified ? "Тексерілді" : "Тексерілмеген",
-                      icon: Icons.shield_outlined,
-                    ),
+                        title: 'Пікір',
+                        value: reviewsCount.toString(),
+                        icon: Icons.chat_bubble_outline),
                   ],
                 ),
               ],
@@ -207,9 +506,9 @@ class _Avatar extends StatelessWidget {
       height: 56,
       width: 56,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.18),
+        color: Colors.white.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.35)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       child: const Icon(Icons.person, color: Colors.white, size: 30),
     );
@@ -221,11 +520,8 @@ class _MiniStat extends StatelessWidget {
   final String value;
   final IconData icon;
 
-  const _MiniStat({
-    required this.title,
-    required this.value,
-    required this.icon,
-  });
+  const _MiniStat(
+      {required this.title, required this.value, required this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -233,9 +529,8 @@ class _MiniStat extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.16),
+          color: Colors.white.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withOpacity(0.22)),
         ),
         child: Row(
           children: [
@@ -245,23 +540,18 @@ class _MiniStat extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        const TextStyle(color: Color(0xFFE9E9FF), fontSize: 11),
-                  ),
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Color(0xFFE9E9FF), fontSize: 11)),
                   const SizedBox(height: 2),
-                  Text(
-                    softWrap: false,
-                    value,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800),
-                  ),
+                  Text(value,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800)),
                 ],
               ),
             ),
@@ -287,18 +577,27 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Row(
       children: [
         Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 2),
-            Text(subtitle,
-                style: const TextStyle(color: Color(0xFF667085), fontSize: 12)),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  color: cs.onSurface.withValues(alpha: 0.64),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
         ),
         if (actionText != null)
           TextButton(
@@ -318,24 +617,24 @@ class _ChipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         children: [
-          const Icon(Icons.workspace_premium, color: Color(0xFF2F6BFF)),
+          Icon(Icons.workspace_premium, color: cs.primary),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
+              child: Text(text,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600))),
         ],
       ),
     );
@@ -343,23 +642,39 @@ class _ChipCard extends StatelessWidget {
 }
 
 class _QualityChecklist extends StatelessWidget {
-  const _QualityChecklist();
+  final int certificatesCount;
+  final String specialty;
+  final int experienceYears;
+  final String about;
+
+  const _QualityChecklist({
+    required this.certificatesCount,
+    required this.specialty,
+    required this.experienceYears,
+    required this.about,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final items = const [
-      "Сертификат(тар) жүктелген",
-      "Тәжірибе және бағыттары толтырылған",
-      "Білім/лицензия көрсетілген",
-      "Пікірлер қосулы (рейтинг есептеледі)",
+    final cs = Theme.of(context).colorScheme;
+
+    final items = <String>[
+      certificatesCount > 0
+          ? 'Сертификат(тар) қосылған'
+          : 'Сертификат қосылмаған',
+      specialty.isNotEmpty ? 'Бағыты толтырылған' : 'Бағыты толтырылмаған',
+      experienceYears > 0 ? 'Тәжірибе көрсетілген' : 'Тәжірибе көрсетілмеген',
+      about.isNotEmpty
+          ? 'Өзі туралы бөлім толтырылған'
+          : 'Өзі туралы бөлім бос',
     ];
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
         children: items
@@ -392,93 +707,29 @@ class _RatingSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         children: [
           const Icon(Icons.star, color: Color(0xFFF79009)),
           const SizedBox(width: 10),
-          Text(
-            rating.toStringAsFixed(1),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
+          Text(rating.toStringAsFixed(1),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
           const SizedBox(width: 10),
-          Text("($reviewsCount пікір)",
-              style: const TextStyle(color: Color(0xFF667085))),
-          const Spacer(),
-          const Icon(Icons.insights, color: Color(0xFF2F6BFF)),
-          const SizedBox(width: 6),
-          const Text("Админ бақылауы",
-              style: TextStyle(fontWeight: FontWeight.w700)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReviewCard extends StatelessWidget {
-  final _Review review;
-
-  const _ReviewCard({required this.review});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(review.author,
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
-              const Spacer(),
-              _Stars(count: review.stars),
-            ],
+          Text(
+            '($reviewsCount пікір)',
+            style: TextStyle(color: cs.onSurface.withValues(alpha: 0.64)),
           ),
-          const SizedBox(height: 8),
-          Text(review.text, style: const TextStyle(color: Color(0xFF344054))),
         ],
       ),
     );
   }
-}
-
-class _Stars extends StatelessWidget {
-  final int count;
-  const _Stars({required this.count});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: List.generate(
-        5,
-        (i) => Icon(
-          i < count ? Icons.star : Icons.star_border,
-          size: 16,
-          color: const Color(0xFFF79009),
-        ),
-      ),
-    );
-  }
-}
-
-class _Review {
-  final String author;
-  final int stars;
-  final String text;
-
-  const _Review(
-      {required this.author, required this.stars, required this.text});
 }

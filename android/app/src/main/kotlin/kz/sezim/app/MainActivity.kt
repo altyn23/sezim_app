@@ -1,4 +1,4 @@
-package com.example.sezim_app
+package kz.sezim.app
 
 import io.flutter.embedding.android.FlutterActivity
 

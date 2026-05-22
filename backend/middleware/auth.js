@@ -1,24 +1,57 @@
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret';
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET is missing in .env');
+  }
+  return secret;
+}
+
+function readBearerToken(req) {
+  const raw =
+    req.headers.authorization ||
+    req.headers.Authorization ||
+    req.headers['x-authorization'] ||
+    '';
+  const h = String(raw).trim();
+  return h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+}
+
 export default function auth(req, res, next) {
-  if (!JWT_SECRET) {
-    console.error('JWT_SECRET is missing in .env');
+  let secret;
+  try {
+    secret = getJwtSecret();
+  } catch (e) {
+    console.error(e.message);
     return res.status(500).json({ message: 'Server misconfigured' });
   }
 
-  console.log('[AUTH] header:', req.headers.authorization);
-
-  const h = req.headers.authorization || '';
-  const token = h.startsWith('Bearer ') ? h.slice(7) : null;
-
+  const token = readBearerToken(req);
   if (!token) return res.status(401).json({ message: 'No token' });
 
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    req.user = jwt.verify(token, secret);
     return next();
   } catch (e) {
-    console.error('auth error', e.message);
     return res.status(401).json({ message: 'Invalid token' });
   }
+}
+
+export function optionalAuth(req, _res, next) {
+  let secret;
+  try {
+    secret = getJwtSecret();
+  } catch (_) {
+    return next();
+  }
+
+  const token = readBearerToken(req);
+  if (!token) return next();
+  try {
+    req.user = jwt.verify(token, secret);
+  } catch (_) {
+    req.user = null;
+  }
+  return next();
 }

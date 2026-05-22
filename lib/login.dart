@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'ui/app_toast.dart';
+
+const _kBiometricEnabledKey = 'biometric_enabled';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -66,13 +70,26 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _checkBiometrics() async {
+    final prefs = await SharedPreferences.getInstance();
+    final biometricEnabled = prefs.getBool(_kBiometricEnabledKey) ?? false;
+    if (!biometricEnabled) {
+      if (!mounted) return;
+      setState(() => _availableBiometricType = null);
+      return;
+    }
+
     // ✅ теперь токен лежит в secure storage
     final token = await _storage.read(key: 'auth_token');
     if (token == null || token.isEmpty) return;
 
     try {
+      final supported = await _localAuth.isDeviceSupported();
       final canAuth = await _localAuth.canCheckBiometrics;
-      if (!canAuth) return;
+      if (!supported || !canAuth) {
+        if (!mounted) return;
+        setState(() => _availableBiometricType = null);
+        return;
+      }
 
       final types = await _localAuth.getAvailableBiometrics();
 
@@ -82,6 +99,9 @@ class _LoginPageState extends State<LoginPage> {
         setState(() => _availableBiometricType = BiometricType.face);
       } else if (types.contains(BiometricType.fingerprint)) {
         setState(() => _availableBiometricType = BiometricType.fingerprint);
+      } else if (types.contains(BiometricType.strong) ||
+          types.contains(BiometricType.weak)) {
+        setState(() => _availableBiometricType = BiometricType.strong);
       } else {
         setState(() => _availableBiometricType = null);
       }
@@ -188,6 +208,227 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    final emailC = TextEditingController(text: _email.text.trim());
+    final codeC = TextEditingController();
+    final passC = TextEditingController();
+    final repeatC = TextEditingController();
+
+    var codeSent = false;
+    var loading = false;
+    var obscure = true;
+    String? message;
+    String? error;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setLocal) {
+          Future<void> requestCode() async {
+            final email = emailC.text.trim();
+            if (!email.contains('@')) {
+              setLocal(() => error = 'Email дұрыс емес');
+              return;
+            }
+            setLocal(() {
+              loading = true;
+              error = null;
+              message = null;
+            });
+            try {
+              final res = await http
+                  .post(
+                    Uri.parse(
+                        '${AppConfig.apiBaseUrl}/api/auth/forgot-password'),
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode({'email': email}),
+                  )
+                  .timeout(const Duration(seconds: 12));
+              if (res.statusCode == 200) {
+                setLocal(() {
+                  codeSent = true;
+                  message =
+                      'Код email-ге жіберілді. 15 минут ішінде енгізіңіз.';
+                });
+                if (mounted) {
+                  showAppToast(
+                    this.context,
+                    title: 'Код жіберілді',
+                    message: 'Поштаңызды тексеріңіз',
+                    type: AppToastType.success,
+                  );
+                }
+              } else {
+                setLocal(() => error = 'Код жіберу қатесі: ${res.statusCode}');
+              }
+            } catch (e) {
+              setLocal(() => error = 'Серверге қосыла алмадық: $e');
+            } finally {
+              setLocal(() => loading = false);
+            }
+          }
+
+          Future<void> resetPassword() async {
+            if (codeC.text.trim().length < 4) {
+              setLocal(() => error = 'Кодты енгізіңіз');
+              return;
+            }
+            if (passC.text.length < 8) {
+              setLocal(() => error = 'Жаңа құпиясөз кемі 8 таңба болсын');
+              return;
+            }
+            if (passC.text != repeatC.text) {
+              setLocal(() => error = 'Құпиясөздер сәйкес емес');
+              return;
+            }
+            setLocal(() {
+              loading = true;
+              error = null;
+            });
+            try {
+              final res = await http
+                  .post(
+                    Uri.parse(
+                        '${AppConfig.apiBaseUrl}/api/auth/reset-password'),
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode({
+                      'email': emailC.text.trim(),
+                      'code': codeC.text.trim(),
+                      'newPassword': passC.text,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 12));
+              if (res.statusCode == 200) {
+                if (mounted) {
+                  _email.text = emailC.text.trim();
+                  showAppToast(
+                    this.context,
+                    title: 'Құпиясөз жаңартылды',
+                    message: 'Енді жаңа құпиясөзбен кіріңіз',
+                    type: AppToastType.success,
+                  );
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              } else {
+                String msg = 'Құпиясөзді қалпына келтіру қатесі';
+                try {
+                  final data = jsonDecode(res.body);
+                  if (data is Map && data['message'] is String) {
+                    msg = data['message'];
+                  }
+                } catch (_) {}
+                setLocal(() => error = msg);
+              }
+            } catch (e) {
+              setLocal(() => error = 'Серверге қосыла алмадық: $e');
+            } finally {
+              setLocal(() => loading = false);
+            }
+          }
+
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 14,
+                bottom: 16 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Құпиясөзді қалпына келтіру',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailC,
+                    enabled: !codeSent && !loading,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                  ),
+                  if (codeSent) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: codeC,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Email коды',
+                        prefixIcon: Icon(Icons.pin_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: passC,
+                      obscureText: obscure,
+                      decoration: InputDecoration(
+                        labelText: 'Жаңа құпиясөз',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(obscure
+                              ? Icons.visibility
+                              : Icons.visibility_off),
+                          onPressed: () => setLocal(() => obscure = !obscure),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: repeatC,
+                      obscureText: obscure,
+                      decoration: const InputDecoration(
+                        labelText: 'Қайталау',
+                        prefixIcon: Icon(Icons.lock_reset),
+                      ),
+                    ),
+                  ],
+                  if (message != null) ...[
+                    const SizedBox(height: 8),
+                    Text(message!, textAlign: TextAlign.center),
+                  ],
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: loading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(codeSent
+                              ? Icons.check_circle_outline
+                              : Icons.mark_email_read_outlined),
+                      label:
+                          Text(codeSent ? 'Құпиясөзді жаңарту' : 'Код жіберу'),
+                      onPressed: loading
+                          ? null
+                          : (codeSent ? resetPassword : requestCode),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -248,6 +489,14 @@ class _LoginPageState extends State<LoginPage> {
                       },
                     ),
                     const SizedBox(height: 18),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _loading ? null : _forgotPassword,
+                        icon: const Icon(Icons.help_outline, size: 18),
+                        label: const Text('Құпиясөзді ұмыттыңыз ба?'),
+                      ),
+                    ),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),

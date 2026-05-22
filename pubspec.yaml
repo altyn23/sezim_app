@@ -19,7 +19,6 @@ dependencies:
   video_player: ^2.9.2
   chewie: ^1.8.1
   local_auth: ^2.1.8
-  jitsi_meet_flutter_sdk: ^10.0.0
   table_calendar: ^3.1.2
 
 
@@ -29,6 +28,7 @@ dependencies:
   intl: ^0.20.2
   flutter_secure_storage: ^9.2.2
   geolocator: ^14.0.2
+  file_picker: ^8.1.2
 
   # (опционально) для красивой типографики, если добавим тему с шрифтами
   # google_fonts: ^6.2.1

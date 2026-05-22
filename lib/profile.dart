@@ -1,13 +1,20 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:local_auth/local_auth.dart';
 
+import 'api/api_error.dart';
 import 'config.dart';
+import 'theme_controller.dart';
+import 'ui/app_chrome.dart';
+import 'ui/app_toast.dart';
 
 const _kCachedUserKey = 'cached_user_json';
+const _kBiometricEnabledKey = 'biometric_enabled';
 
 final List<String> _profilePaths = [
   '/api/user/me',
@@ -28,9 +35,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _hasToken = false;
+  bool _biometricEnabled = false;
   String? _token;
 
   DateTime? _lastSyncedAt;
+  String? _lastSettingsNote;
 
   // ✅ appointments (client)
   bool _apLoading = false;
@@ -45,10 +54,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _initAndLoad() async {
     final prefs = await SharedPreferences.getInstance();
-    final storage = const FlutterSecureStorage();
+    const storage = FlutterSecureStorage();
 
     final token = await storage.read(key: 'auth_token');
     final raw = prefs.getString(_kCachedUserKey);
+    _biometricEnabled = prefs.getBool(_kBiometricEnabledKey) ?? false;
 
     Map<String, dynamic>? cached;
     if (raw != null && raw.isNotEmpty) {
@@ -151,7 +161,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _loading = false);
     final msg = (lastResp != null)
         ? 'Профиль жүктелмеді (код: ${lastResp.statusCode}).'
-        : 'Желі қатесі: ${lastEx?.toString() ?? "белгісіз"}';
+        : humanizeApiError(lastEx ?? Exception('unknown'));
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -174,7 +184,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (d['user'] is Map<String, dynamic>) return d['user'];
       return d;
     }
-    if (parsed.containsKey('email') || parsed.containsKey('id') || parsed.containsKey('_id')) {
+    if (parsed.containsKey('email') ||
+        parsed.containsKey('id') ||
+        parsed.containsKey('_id')) {
       return parsed;
     }
     return null;
@@ -182,7 +194,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _forceLogout() async {
     final prefs = await SharedPreferences.getInstance();
-    final storage = const FlutterSecureStorage();
+    const storage = FlutterSecureStorage();
     await storage.delete(key: 'auth_token');
     await prefs.remove(_kCachedUserKey);
     if (!mounted) return;
@@ -196,8 +208,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Аккаунттан шығу керек пе?'),
         content: const Text('Сессия аяқталады. Қайта кіре аласыз.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Болдырмау')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Шығу')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Болдырмау')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Шығу')),
         ],
       ),
     );
@@ -212,8 +228,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: const Text('Авторизация қажет'),
           content: const Text('Профильді өзгерту үшін аккаунтқа кіріңіз.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Болдырмау')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Кіру')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Болдырмау')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Кіру')),
           ],
         ),
       );
@@ -250,15 +270,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: cs.onSurface.withOpacity(0.15),
+                  color: cs.onSurface.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              const Text('Профильді өңдеу', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              const Text('Профильді өңдеу',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
               const SizedBox(height: 12),
               _Field(controller: nameC, label: 'Аты-жөні'),
-              _Field(controller: emailC, label: 'Email', keyboard: TextInputType.emailAddress),
-              _Field(controller: phoneC, label: 'Телефон', keyboard: TextInputType.phone),
+              _Field(
+                  controller: emailC,
+                  label: 'Email',
+                  keyboard: TextInputType.emailAddress),
+              _Field(
+                  controller: phoneC,
+                  label: 'Телефон',
+                  keyboard: TextInputType.phone),
               _Field(controller: cityC, label: 'Қала'),
               const SizedBox(height: 12),
               SizedBox(
@@ -276,17 +303,582 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (saved == true) {
+      final currentPassword = await _askCurrentPassword(
+        title: 'Өзгерістерді растау',
+        message: 'Аккаунт деректерін сақтау үшін құпиясөзді енгізіңіз.',
+      );
+      if (currentPassword == null) return;
+
       final updated = <String, String>{
         'name': nameC.text.trim(),
         'email': emailC.text.trim(),
         'phone': phoneC.text.trim(),
         'city': cityC.text.trim(),
+        'currentPassword': currentPassword,
       };
       await _saveProfileToServerAndVerify(updated);
     }
   }
 
-  Future<void> _saveProfileToServerAndVerify(Map<String, String> updated) async {
+  Future<String?> _askCurrentPassword({
+    required String title,
+    required String message,
+  }) async {
+    final controller = TextEditingController();
+    var obscure = true;
+
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                obscureText: obscure,
+                decoration: InputDecoration(
+                  labelText: 'Қазіргі құпиясөз',
+                  prefixIcon: const Icon(Icons.password),
+                  suffixIcon: IconButton(
+                    icon:
+                        Icon(obscure ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setLocal(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Болдырмау'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.isEmpty) return;
+                Navigator.pop(ctx, value);
+              },
+              child: const Text('Растау'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changePassword() async {
+    if (!_hasToken || _token == null) {
+      Navigator.of(context).pushNamed('/login');
+      return;
+    }
+
+    final currentC = TextEditingController();
+    final newC = TextEditingController();
+    final repeatC = TextEditingController();
+    var obscureCurrent = true;
+    var obscureNew = true;
+    String? localError;
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setLocal) {
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 14,
+              bottom: 16 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Құпиясөзді өзгерту',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                ),
+                const SizedBox(height: 12),
+                _PasswordField(
+                  controller: currentC,
+                  label: 'Қазіргі құпиясөз',
+                  obscure: obscureCurrent,
+                  onToggle: () =>
+                      setLocal(() => obscureCurrent = !obscureCurrent),
+                ),
+                _PasswordField(
+                  controller: newC,
+                  label: 'Жаңа құпиясөз',
+                  obscure: obscureNew,
+                  onToggle: () => setLocal(() => obscureNew = !obscureNew),
+                ),
+                _PasswordField(
+                  controller: repeatC,
+                  label: 'Жаңа құпиясөзді қайталаңыз',
+                  obscure: obscureNew,
+                  onToggle: () => setLocal(() => obscureNew = !obscureNew),
+                ),
+                if (localError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(localError!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: const Text('Құпиясөзді сақтау'),
+                    onPressed: () {
+                      if (currentC.text.trim().isEmpty) {
+                        setLocal(
+                            () => localError = 'Қазіргі құпиясөзді енгізіңіз');
+                        return;
+                      }
+                      if (newC.text.length < 8) {
+                        setLocal(() =>
+                            localError = 'Жаңа құпиясөз кемі 8 таңба болсын');
+                        return;
+                      }
+                      if (newC.text != repeatC.text) {
+                        setLocal(() => localError = 'Құпиясөздер сәйкес емес');
+                        return;
+                      }
+                      Navigator.pop(ctx, true);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (ok != true) return;
+
+    setState(() => _saving = true);
+    try {
+      final res = await http
+          .patch(
+            Uri.parse('${AppConfig.apiBaseUrl}/api/user/me/password'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $_token',
+            },
+            body: jsonEncode({
+              'currentPassword': currentC.text,
+              'newPassword': newC.text,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      if (res.statusCode == 200) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Құпиясөз жаңартылды',
+          message: 'Аккаунтыңыз қауіпсіз сақталды',
+          type: AppToastType.success,
+        );
+      } else if (res.statusCode == 401) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Құпиясөз дұрыс емес',
+          message: 'Қазіргі құпиясөзді қайта тексеріңіз',
+          type: AppToastType.error,
+        );
+      } else {
+        String msg = 'Құпиясөзді өзгерту қатесі';
+        try {
+          final data = jsonDecode(res.body);
+          if (data is Map && data['message'] is String) msg = data['message'];
+        } catch (_) {}
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Сақтау қатесі',
+          message: msg,
+          type: AppToastType.error,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'Серверге қосыла алмадық',
+        message: humanizeApiError(e),
+        type: AppToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _themeLabel(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.system => 'Жүйе бойынша',
+      ThemeMode.light => 'Жарық режим',
+      ThemeMode.dark => 'Қараңғы режим',
+    };
+  }
+
+  Future<void> _setThemeMode(ThemeMode mode) async {
+    await ThemeController.instance.setMode(mode);
+    if (!mounted) return;
+    setState(() {
+      _lastSettingsNote = 'Тақырып: ${_themeLabel(mode)}';
+    });
+  }
+
+  Future<void> _toggleBiometric(bool next) async {
+    if (!_hasToken || _token == null) {
+      Navigator.of(context).pushNamed('/login');
+      return;
+    }
+
+    final currentPassword = await _askCurrentPassword(
+      title: 'Қауіпсіздік растауы',
+      message: next
+          ? 'Биометриямен кіруді қосу үшін құпиясөзді растаңыз.'
+          : 'Биометриямен кіруді өшіру үшін құпиясөзді растаңыз.',
+    );
+    if (currentPassword == null) return;
+
+    try {
+      final auth = LocalAuthentication();
+      final supported = await auth.isDeviceSupported();
+      final canAuth = await auth.canCheckBiometrics;
+      final types = canAuth
+          ? await auth.getAvailableBiometrics()
+          : const <BiometricType>[];
+
+      if (next && (!supported || types.isEmpty)) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Биометрия табылмады',
+          message: 'Бұл құрылғыда Face ID немесе Touch ID қосылмаған',
+          type: AppToastType.info,
+        );
+        return;
+      }
+
+      final res = await http
+          .patch(
+            Uri.parse('${AppConfig.apiBaseUrl}/api/user/me'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $_token',
+            },
+            body: jsonEncode({'currentPassword': currentPassword}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 401) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Құпиясөз дұрыс емес',
+          message: 'Баптауды өзгерту үшін парольді растаңыз',
+          type: AppToastType.error,
+        );
+        return;
+      }
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Растау қатесі',
+          message: 'Код: ${res.statusCode}',
+          type: AppToastType.error,
+        );
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kBiometricEnabledKey, next);
+      if (!mounted) return;
+      setState(() {
+        _biometricEnabled = next;
+        _lastSettingsNote =
+            next ? 'Биометриямен кіру қосылды' : 'Биометриямен кіру өшірілді';
+      });
+      showAppToast(
+        context,
+        title: _lastSettingsNote!,
+        message:
+            next ? 'Кіру экранында Face ID көрінеді' : 'Кіру тек пароль арқылы',
+        type: AppToastType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'Баптау сақталмады',
+        message: humanizeApiError(e),
+        type: AppToastType.error,
+      );
+    }
+  }
+
+  Future<void> _clearLocalCache() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Жергілікті кэшті тазалау?'),
+        content: const Text(
+          'Профильдің сақталған көшірмесі өшеді. Аккаунттан шықпайсыз.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Болдырмау'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Тазалау'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kCachedUserKey);
+    if (!mounted) return;
+    setState(() => _lastSettingsNote = 'Кэш тазаланды');
+    showAppToast(
+      context,
+      title: 'Кэш тазаланды',
+      message: 'Профиль келесіде серверден қайта жүктеледі',
+      type: AppToastType.success,
+    );
+  }
+
+  Future<void> _showServerInfo() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Сервер байланысы'),
+        content: SelectableText(
+          'API: ${AppConfig.apiBaseUrl}\n'
+          'Соңғы синхрон: ${_lastSyncedAt == null ? 'жоқ' : DateFormat('dd.MM.yyyy HH:mm').format(_lastSyncedAt!.toLocal())}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Жабу'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _fetchProfileFromServer(silentIfHasUser: false);
+            },
+            icon: const Icon(Icons.sync),
+            label: const Text('Тексеру'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showSettings() async {
+    final cs = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cs.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setLocal) {
+          final currentTheme = ThemeController.instance.mode.value;
+          return SafeArea(
+            top: false,
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.74,
+              minChildSize: 0.55,
+              maxChildSize: 0.9,
+              builder: (context, controller) => ListView(
+                controller: controller,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 52,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: cs.onSurface.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Аккаунт баптаулары',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Жабу',
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  if (_lastSettingsNote != null) ...[
+                    const SizedBox(height: 6),
+                    _SettingsNotice(text: _lastSettingsNote!),
+                  ],
+                  const SizedBox(height: 12),
+                  const _SettingsSectionTitle(
+                    icon: Icons.account_circle_outlined,
+                    title: 'Аккаунт',
+                  ),
+                  _SettingsTile(
+                    icon: Icons.person_outline,
+                    title: 'Жеке деректер',
+                    subtitle: 'Аты-жөні, email, телефон және қала',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _editProfile();
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: Icons.lock_reset,
+                    title: 'Құпиясөзді өзгерту',
+                    subtitle: 'Қазіргі құпиясөз арқылы қорғалған',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _changePassword();
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  const _SettingsSectionTitle(
+                    icon: Icons.shield_outlined,
+                    title: 'Қауіпсіздік',
+                  ),
+                  _SettingsTile(
+                    icon: Icons.fingerprint,
+                    title: 'Face ID / Touch ID',
+                    subtitle: _biometricEnabled
+                        ? 'Қосулы, кіру экранында көрсетіледі'
+                        : 'Өшірулі, қосу үшін құпиясөз қажет',
+                    trailing: Switch.adaptive(
+                      value: _biometricEnabled,
+                      onChanged: (value) async {
+                        await _toggleBiometric(value);
+                        if (context.mounted) setLocal(() {});
+                      },
+                    ),
+                    onTap: () async {
+                      await _toggleBiometric(!_biometricEnabled);
+                      if (context.mounted) setLocal(() {});
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: Icons.verified_user_outlined,
+                    title: 'Маңызды өзгерістер',
+                    subtitle:
+                        'Профиль, құпиясөз және биометрия құпиясөзбен расталады',
+                    trailing: const Icon(Icons.lock_outline),
+                    onTap: () {},
+                  ),
+                  const SizedBox(height: 10),
+                  const _SettingsSectionTitle(
+                    icon: Icons.palette_outlined,
+                    title: 'Көрініс',
+                  ),
+                  _ThemeModeSelector(
+                    value: currentTheme,
+                    onChanged: (mode) async {
+                      await _setThemeMode(mode);
+                      if (context.mounted) setLocal(() {});
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  const _SettingsSectionTitle(
+                    icon: Icons.cloud_sync_outlined,
+                    title: 'Деректер және сервер',
+                  ),
+                  _SettingsTile(
+                    icon: Icons.sync,
+                    title: 'Сервермен синхрондау',
+                    subtitle: _lastSyncedAt == null
+                        ? 'Профильді серверден қайта жүктеу'
+                        : 'Соңғы синхрон: ${DateFormat('dd.MM.yyyy HH:mm').format(_lastSyncedAt!.toLocal())}',
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _fetchProfileFromServer(silentIfHasUser: false);
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: Icons.dns_outlined,
+                    title: 'API мекенжайы',
+                    subtitle: AppConfig.apiBaseUrl,
+                    onTap: _showServerInfo,
+                  ),
+                  _SettingsTile(
+                    icon: Icons.cleaning_services_outlined,
+                    title: 'Жергілікті кэш',
+                    subtitle: 'Профильдің сақталған көшірмесін тазалау',
+                    onTap: _clearLocalCache,
+                  ),
+                  const SizedBox(height: 10),
+                  const _SettingsSectionTitle(
+                    icon: Icons.logout,
+                    title: 'Сессия',
+                  ),
+                  _SettingsTile(
+                    icon: Icons.logout,
+                    title: 'Аккаунттан шығу',
+                    subtitle: 'Бұл құрылғыдағы сессияны аяқтау',
+                    danger: true,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _logout();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Тақырып: ${_themeLabel(currentTheme)}',
+                    style: TextStyle(
+                      color: cs.onSurface.withValues(alpha: 0.58),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _saveProfileToServerAndVerify(
+      Map<String, String> updated) async {
     if (_token == null) {
       await _forceLogout();
       return;
@@ -299,14 +891,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     for (final p in _profilePaths) {
       try {
         final uri = Uri.parse('${AppConfig.apiBaseUrl}$p');
-        final res = await http.patch(
-          uri,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $_token',
-          },
-          body: jsonEncode(updated),
-        ).timeout(const Duration(seconds: 10));
+        final res = await http
+            .patch(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $_token',
+              },
+              body: jsonEncode(updated),
+            )
+            .timeout(const Duration(seconds: 10));
 
         lastResp = res;
 
@@ -325,7 +919,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           setState(() => _saving = false);
 
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Сақталды және сервермен синхрондалды ✅')),
+            const SnackBar(
+                content: Text('Сақталды және сервермен синхрондалды ✅')),
           );
           return;
         }
@@ -351,6 +946,103 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? 'Сақтау қатесі (код: ${lastResp.statusCode}).'
         : 'Желі қатесі: серверге қосыла алмады.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _changeAvatar() async {
+    if (!_hasToken || _token == null) {
+      Navigator.of(context).pushNamed('/login');
+      return;
+    }
+
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      final file = picked?.files.single;
+      final bytes = file?.bytes;
+      if (bytes == null || bytes.isEmpty) return;
+
+      if (bytes.length > 5 * 1024 * 1024) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Сурет тым үлкен',
+          message: '5MB-тан кіші сурет таңдаңыз',
+          type: AppToastType.error,
+        );
+        return;
+      }
+
+      setState(() => _saving = true);
+      final ext = (file!.extension ?? '').toLowerCase();
+      final mimeType = switch (ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => 'image/jpeg',
+      };
+
+      final res = await http
+          .post(
+            Uri.parse('${AppConfig.apiBaseUrl}/api/user/me/avatar'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $_token',
+            },
+            body: jsonEncode({
+              'imageBase64': base64Encode(bytes),
+              'mimeType': mimeType,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (res.statusCode == 200) {
+        final data = _safeDecode(res.body);
+        final userData = data == null ? null : _extractUserObject(data);
+        final nextUser = userData == null
+            ? {
+                ...?_user,
+                'avatarUrl': (data?['avatarUrl'] ?? '').toString(),
+              }
+            : {
+                'id': (userData['_id'] ?? userData['id'])?.toString(),
+                'name': userData['name'] ?? '',
+                'email': userData['email'] ?? '',
+                'phone': userData['phone'] ?? '',
+                'city': userData['city'] ?? '',
+                'avatarUrl': userData['avatarUrl'] ?? userData['avatar'] ?? '',
+              };
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kCachedUserKey, jsonEncode(nextUser));
+        if (!mounted) return;
+        setState(() => _user = nextUser);
+        showAppToast(
+          context,
+          title: 'Аватарка сақталды',
+          message: 'Профиль суреті жаңартылды',
+          type: AppToastType.success,
+        );
+      } else {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          title: 'Аватарка сақталмады',
+          message: 'Код: ${res.statusCode}',
+          type: AppToastType.error,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        title: 'Суретті жүктей алмадық',
+        message: humanizeApiError(e),
+        type: AppToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   // ===========================
@@ -390,7 +1082,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
 
       final decoded = jsonDecode(res.body);
-      final List list = (decoded is Map && decoded['items'] is List) ? decoded['items'] as List : <dynamic>[];
+      final List list = (decoded is Map && decoded['items'] is List)
+          ? decoded['items'] as List
+          : <dynamic>[];
 
       final items = <Map<String, dynamic>>[];
       for (final it in list) {
@@ -407,7 +1101,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _apLoading = false;
-        _apError = e.toString();
+        _apError = humanizeApiError(e);
       });
     }
   }
@@ -437,7 +1131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final s = (a['status'] ?? '').toString().toLowerCase();
     if (s == 'pending') return 'Күтілуде';
     if (s == 'confirmed') return 'Расталды';
-    if (s == 'cancelled') return 'Болдырылд��';
+    if (s == 'cancelled') return 'Болдырылды';
     if (s.isEmpty) return '—';
     return s;
   }
@@ -447,7 +1141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (statusLabel == 'Расталды') return cs.primary;
     if (statusLabel == 'Күтілуде') return cs.tertiary;
     if (statusLabel == 'Болдырылды') return cs.error;
-    return cs.onSurface.withOpacity(0.6);
+    return cs.onSurface.withValues(alpha: 0.6);
   }
 
   String _psychologistName(Map<String, dynamic> a) {
@@ -477,10 +1171,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Жазбаны болдырмау?'),
-        content: Text('Кеңес беру уақыты: ${_formatApDateTime(a)}\n\nБұл жазбаны болдырмаймыз ба?'),
+        content: Text(
+            'Кеңес беру уақыты: ${_formatApDateTime(a)}\n\nБұл жазбаны болдырмаймыз ба?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Жоқ')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Иә, болдырмау')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Жоқ')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Иә, болдырмау')),
         ],
       ),
     );
@@ -490,7 +1189,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       setState(() => _apLoading = true);
 
-      final uri = Uri.parse('${AppConfig.apiBaseUrl}/api/appointment/$id/cancel');
+      final uri =
+          Uri.parse('${AppConfig.apiBaseUrl}/api/appointment/$id/cancel');
       final res = await http.patch(uri, headers: {
         'Authorization': 'Bearer $_token',
       }).timeout(const Duration(seconds: 12));
@@ -521,7 +1221,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _apLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Желі қатесі: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(humanizeApiError(e))),
+      );
     }
   }
 
@@ -533,8 +1235,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Жеке кабинет'),
+        leading: sezimBackButton(context),
+        title: Text('Жеке кабинет', style: sezimTitleStyle(context)),
+        centerTitle: true,
         actions: [
+          IconButton(
+            tooltip: 'Баптаулар',
+            onPressed: (_loading || _saving) ? null : _showSettings,
+            icon: const Icon(Icons.tune),
+          ),
           IconButton(
             tooltip: 'Өңдеу',
             onPressed: (_loading || _saving) ? null : _editProfile,
@@ -560,7 +1269,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   if (!_hasToken)
                     _InfoBanner(
                       title: 'Сіз жүйеге кірмедіңіз',
-                      subtitle: 'Профильді өзгерту және қызметтерді қолдану үшін аккаунтқа кіріңіз.',
+                      subtitle:
+                          'Профильді өзгерту және қызметтерді қолдану үшін аккаунтқа кіріңіз.',
                       actionText: 'Кіру',
                       onAction: () => Navigator.of(context).pushNamed('/login'),
                     ),
@@ -570,29 +1280,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundColor: cs.primaryContainer,
-                            backgroundImage: (_user?['avatarUrl'] ?? '').toString().isNotEmpty
-                                ? NetworkImage(_user!['avatarUrl'])
-                                : null,
-                            child: (_user?['avatarUrl'] ?? '').toString().isEmpty
-                                ? Icon(Icons.person, color: cs.onPrimaryContainer, size: 30)
-                                : null,
+                          InkWell(
+                            borderRadius: BorderRadius.circular(32),
+                            onTap: _saving ? null : _changeAvatar,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor: cs.primaryContainer,
+                                  backgroundImage: (_user?['avatarUrl'] ?? '')
+                                          .toString()
+                                          .isNotEmpty
+                                      ? NetworkImage(_user!['avatarUrl'])
+                                      : null,
+                                  child: (_user?['avatarUrl'] ?? '')
+                                          .toString()
+                                          .isEmpty
+                                      ? Icon(Icons.person,
+                                          color: cs.onPrimaryContainer,
+                                          size: 30)
+                                      : null,
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: cs.primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                          color: cs.surface, width: 2),
+                                    ),
+                                    child: Icon(
+                                      Icons.photo_camera_outlined,
+                                      color: cs.onPrimary,
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                                Text(name,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 18)),
                                 const SizedBox(height: 4),
-                                Text(email, style: TextStyle(color: cs.onSurface.withOpacity(0.7))),
+                                Text(email,
+                                    style: TextStyle(
+                                        color: cs.onSurface
+                                            .withValues(alpha: 0.7))),
                                 if (_lastSyncedAt != null) ...[
                                   const SizedBox(height: 6),
                                   Text(
                                     'Синхрон: ${_lastSyncedAt!.toLocal().toString().substring(0, 16)}',
-                                    style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.55)),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurface
+                                            .withValues(alpha: 0.55)),
                                   ),
                                 ],
                               ],
@@ -605,13 +1358,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                   const SizedBox(height: 12),
 
-                  _SectionTitle('Ақпарат'),
+                  const _SectionTitle('Ақпарат'),
                   Card(
                     child: Column(
                       children: [
-                        _InfoTile(icon: Icons.call_outlined, label: 'Телефон', value: (_user?['phone'] ?? '—').toString()),
+                        _InfoTile(
+                            icon: Icons.call_outlined,
+                            label: 'Телефон',
+                            value: (_user?['phone'] ?? '—').toString()),
                         const Divider(height: 1),
-                        _InfoTile(icon: Icons.location_city_outlined, label: 'Қала', value: (_user?['city'] ?? '—').toString()),
+                        _InfoTile(
+                            icon: Icons.location_city_outlined,
+                            label: 'Қала',
+                            value: (_user?['city'] ?? '—').toString()),
                       ],
                     ),
                   ),
@@ -619,7 +1378,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 12),
 
                   // ✅ MY APPOINTMENTS SECTION (client)
-                  _SectionTitle('Менің жазбаларым'),
+                  const _SectionTitle('Менің жазбаларым'),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -630,11 +1389,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Icon(Icons.event_note),
                               const SizedBox(width: 8),
                               const Expanded(
-                                child: Text('Кеңес берулер тізімі', style: TextStyle(fontWeight: FontWeight.w700)),
+                                child: Text('Кеңес берулер тізімі',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w700)),
                               ),
                               IconButton(
                                 tooltip: 'Жаңарту',
-                                onPressed: !_hasToken || _apLoading ? null : () => _loadMyAppointments(silent: false),
+                                onPressed: !_hasToken || _apLoading
+                                    ? null
+                                    : () => _loadMyAppointments(silent: false),
                                 icon: const Icon(Icons.refresh),
                               ),
                             ],
@@ -643,7 +1406,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           if (!_hasToken)
                             Text(
                               'Жазбаларды көру үшін аккаунтқа кіріңіз.',
-                              style: TextStyle(color: cs.onSurface.withOpacity(0.7)),
+                              style: TextStyle(
+                                  color: cs.onSurface.withValues(alpha: 0.7)),
                             )
                           else if (_apLoading)
                             const Padding(
@@ -651,9 +1415,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               child: Center(child: CircularProgressIndicator()),
                             )
                           else if (_apError != null)
-                            Text('Қате: $_apError', style: TextStyle(color: cs.error))
+                            Text('Қате: $_apError',
+                                style: TextStyle(color: cs.error))
                           else if (_myAppointments.isEmpty)
-                            Text('Әзірге жазба жоқ', style: TextStyle(color: cs.onSurface.withOpacity(0.7)))
+                            Text('Әзірге жазба жоқ',
+                                style: TextStyle(
+                                    color: cs.onSurface.withValues(alpha: 0.7)))
                           else
                             Column(
                               children: _myAppointments.map((a) {
@@ -662,37 +1429,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 final statusLabel = _formatApStatus(a);
                                 final psyName = _psychologistName(a);
 
-                                final rawStatus = (a['status'] ?? '').toString().toLowerCase();
-                                final canCancel = rawStatus == 'pending' || rawStatus == 'confirmed';
+                                final rawStatus = (a['status'] ?? '')
+                                    .toString()
+                                    .toLowerCase();
+                                final canCancel = rawStatus == 'pending' ||
+                                    rawStatus == 'confirmed';
 
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 10),
                                   decoration: BoxDecoration(
                                     color: cs.surfaceContainerHighest,
                                     borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: cs.outlineVariant.withOpacity(0.55)),
+                                    border: Border.all(
+                                        color: cs.outlineVariant
+                                            .withValues(alpha: 0.55)),
                                   ),
                                   child: ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                    title: Text('$psyName • $dt', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 6),
+                                    title: Text('$psyName • $dt',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700)),
                                     subtitle: Padding(
                                       padding: const EdgeInsets.only(top: 6),
                                       child: Wrap(
                                         spacing: 8,
                                         runSpacing: 8,
                                         children: [
-                                          _Chip(text: f, icon: Icons.videocam_outlined),
+                                          _Chip(
+                                              text: f,
+                                              icon: Icons.videocam_outlined),
                                           _Chip(
                                             text: statusLabel,
                                             icon: Icons.info_outline,
-                                            color: _statusColor(context, statusLabel),
+                                            color: _statusColor(
+                                                context, statusLabel),
                                           ),
                                         ],
                                       ),
                                     ),
                                     trailing: canCancel
                                         ? TextButton(
-                                            onPressed: _apLoading ? null : () => _cancelAppointment(a),
+                                            onPressed: _apLoading
+                                                ? null
+                                                : () => _cancelAppointment(a),
                                             child: const Text('Болдырмау'),
                                           )
                                         : null,
@@ -707,15 +1487,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                   const SizedBox(height: 12),
 
-                  _SectionTitle('Қауіпсіздік'),
+                  const _SectionTitle('Қауіпсіздік'),
                   Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.lock_reset),
-                      title: const Text('Құпиясөзді өзгерту'),
-                      subtitle: const Text('Жақында қосамыз'),
-                      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Бұл функция кейін қосылады')),
-                      ),
+                    child: Column(
+                      children: [
+                        _ActionTile(
+                          icon: Icons.lock_reset,
+                          title: 'Құпиясөзді өзгерту',
+                          subtitle: 'Қазіргі құпиясөзбен растау қажет',
+                          onTap: _changePassword,
+                        ),
+                        const Divider(height: 1),
+                        _ActionTile(
+                          icon: Icons.tune,
+                          title: 'Кеңейтілген баптаулар',
+                          subtitle: 'Аккаунт, қауіпсіздік және синхрондау',
+                          onTap: _showSettings,
+                        ),
+                      ],
                     ),
                   ),
 
@@ -727,7 +1516,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onPressed: (_saving) ? null : _logout,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18)),
                     ),
                   ),
 
@@ -739,6 +1529,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ),
+      bottomNavigationBar: const SezimBottomNav(currentIndex: 0),
       floatingActionButton: (_loading || _saving)
           ? null
           : FloatingActionButton.extended(
@@ -759,7 +1550,8 @@ class _SectionTitle extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
+      child: Text(text,
+          style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSurface)),
     );
   }
 }
@@ -786,8 +1578,12 @@ class _InfoBanner extends StatelessWidget {
         color: cs.tertiaryContainer,
         child: ListTile(
           leading: Icon(Icons.info_outline, color: cs.onTertiaryContainer),
-          title: Text(title, style: TextStyle(color: cs.onTertiaryContainer, fontWeight: FontWeight.w700)),
-          subtitle: Text(subtitle, style: TextStyle(color: cs.onTertiaryContainer.withOpacity(0.8))),
+          title: Text(title,
+              style: TextStyle(
+                  color: cs.onTertiaryContainer, fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle,
+              style: TextStyle(
+                  color: cs.onTertiaryContainer.withValues(alpha: 0.8))),
           trailing: TextButton(onPressed: onAction, child: Text(actionText)),
         ),
       ),
@@ -799,13 +1595,14 @@ class _InfoTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-  const _InfoTile({required this.icon, required this.label, required this.value});
+  const _InfoTile(
+      {required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListTile(
-      leading: Icon(icon, color: cs.onSurface.withOpacity(0.85)),
+      leading: Icon(icon, color: cs.onSurface.withValues(alpha: 0.85)),
       title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(value),
     );
@@ -831,6 +1628,217 @@ class _Field extends StatelessWidget {
   }
 }
 
+class _PasswordField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final bool obscure;
+  final VoidCallback onToggle;
+
+  const _PasswordField({
+    required this.controller,
+    required this.label,
+    required this.obscure,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: const Icon(Icons.lock_outline),
+          suffixIcon: IconButton(
+            icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
+            onPressed: onToggle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(icon, color: cs.primary),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool danger;
+  final Widget? trailing;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.danger = false,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = danger ? cs.error : cs.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+        child: ListTile(
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: color),
+          ),
+          title: Text(title,
+              style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: danger ? cs.error : null)),
+          subtitle: Text(subtitle),
+          trailing: trailing ?? const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+
+  const _SettingsSectionTitle({
+    required this.icon,
+    required this.title,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 6, 2, 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: cs.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: TextStyle(
+              color: cs.onSurface.withValues(alpha: 0.78),
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsNotice extends StatelessWidget {
+  final String text;
+
+  const _SettingsNotice({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_outline, color: cs.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeModeSelector extends StatelessWidget {
+  final ThemeMode value;
+  final ValueChanged<ThemeMode> onChanged;
+
+  const _ThemeModeSelector({
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final items = <(ThemeMode, IconData, String)>[
+      (ThemeMode.system, Icons.settings_suggest_outlined, 'Жүйе'),
+      (ThemeMode.light, Icons.light_mode_outlined, 'Жарық'),
+      (ThemeMode.dark, Icons.dark_mode_outlined, 'Қараңғы'),
+    ];
+
+    return Material(
+      color: cs.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: SegmentedButton<ThemeMode>(
+          segments: [
+            for (final item in items)
+              ButtonSegment<ThemeMode>(
+                value: item.$1,
+                icon: Icon(item.$2),
+                label: Text(item.$3),
+              ),
+          ],
+          selected: {value},
+          showSelectedIcon: false,
+          onSelectionChanged: (selected) => onChanged(selected.first),
+        ),
+      ),
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
   final String text;
   final IconData icon;
@@ -840,20 +1848,22 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final c = color ?? cs.onSurface.withOpacity(0.75);
+    final c = color ?? cs.onSurface.withValues(alpha: 0.75);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: cs.surface,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: cs.outlineVariant.withOpacity(0.55)),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.55)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 16, color: c),
           const SizedBox(width: 6),
-          Text(text, style: TextStyle(color: c, fontWeight: FontWeight.w600, fontSize: 12)),
+          Text(text,
+              style: TextStyle(
+                  color: c, fontWeight: FontWeight.w600, fontSize: 12)),
         ],
       ),
     );

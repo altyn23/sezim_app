@@ -106,17 +106,19 @@ class _PrettyBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [
           BoxShadow(
             blurRadius: 18,
-            offset: Offset(0, 10),
-            color: Color(0x22000000),
+            offset: const Offset(0, 10),
+            color: cs.shadow.withValues(alpha: 0.12),
           ),
         ],
       ),
@@ -126,8 +128,8 @@ class _PrettyBottomNav extends StatelessWidget {
         elevation: 0,
         backgroundColor: Colors.transparent,
         type: BottomNavigationBarType.fixed,
-        selectedItemColor: const Color(0xFF2F6BFF),
-        unselectedItemColor: const Color(0xFF98A2B3),
+        selectedItemColor: cs.primary,
+        unselectedItemColor: cs.onSurface.withValues(alpha: 0.55),
         selectedFontSize: 12,
         unselectedFontSize: 12,
         items: const [
